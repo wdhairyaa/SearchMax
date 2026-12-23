@@ -167,6 +167,8 @@ gradle assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVit
 
 ---
 
-## License
+## License and Contributing
 
-No license file has been added yet. Feel free to add one if you plan to accept contributions or redistribute builds.
+Released under the [MIT License](LICENSE). You are welcome to fork this repository, modify it, and build your own version.
+
+This repository does **not** accept pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
