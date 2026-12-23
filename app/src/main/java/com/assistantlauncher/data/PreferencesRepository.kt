@@ -85,9 +85,11 @@ class PreferencesRepository(private val context: Context) {
         val SEARCH_SHORTCUTS = booleanPreferencesKey("search_shortcuts")
         val SEARCH_SETTINGS = booleanPreferencesKey("search_settings")
         val SEARCH_CONTACTS = booleanPreferencesKey("search_contacts")
+        val SEARCH_PACKAGE_NAMES = booleanPreferencesKey("search_package_names")
         val MAX_APP_RESULTS = intPreferencesKey("max_app_results")
         val MAX_CONTACT_RESULTS = intPreferencesKey("max_contact_results")
         val ENTER_TO_OPEN = booleanPreferencesKey("enter_to_open")
+        val TOOLS_JSON = stringPreferencesKey("tools_json")
         val SEARCH_ACTIONS = stringPreferencesKey("search_actions")
         val EDGE_ENABLED = booleanPreferencesKey("edge_enabled")
         val EDGE_SIDE = stringPreferencesKey("edge_side")
@@ -122,9 +124,11 @@ class PreferencesRepository(private val context: Context) {
             searchShortcuts = prefs[Keys.SEARCH_SHORTCUTS] ?: true,
             searchSettings = prefs[Keys.SEARCH_SETTINGS] ?: true,
             searchContacts = prefs[Keys.SEARCH_CONTACTS] ?: false,
+            searchPackageNames = prefs[Keys.SEARCH_PACKAGE_NAMES] ?: false,
             maxAppResults = (prefs[Keys.MAX_APP_RESULTS] ?: 5).coerceIn(2, 10),
             maxContactResults = (prefs[Keys.MAX_CONTACT_RESULTS] ?: 2).coerceIn(2, 10),
             enterToOpen = prefs[Keys.ENTER_TO_OPEN] ?: true,
+            tools = ToolPref.decodeList(prefs[Keys.TOOLS_JSON].orEmpty()),
             searchActions = SearchAction.decodeList(prefs[Keys.SEARCH_ACTIONS].orEmpty()),
             edgeHandleEnabled = prefs[Keys.EDGE_ENABLED] ?: false,
             edgeSide = runCatching {
@@ -204,6 +208,10 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.SEARCH_CONTACTS] = enabled }
     }
 
+    suspend fun setSearchPackageNames(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SEARCH_PACKAGE_NAMES] = enabled }
+    }
+
     suspend fun setMaxAppResults(count: Int) {
         context.dataStore.edit { it[Keys.MAX_APP_RESULTS] = count.coerceIn(2, 10) }
     }
@@ -214,6 +222,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setEnterToOpen(enabled: Boolean) {
         context.dataStore.edit { it[Keys.ENTER_TO_OPEN] = enabled }
+    }
+
+    suspend fun setTools(tools: List<ToolPref>) {
+        context.dataStore.edit { it[Keys.TOOLS_JSON] = ToolPref.encodeList(tools) }
     }
 
     suspend fun setSearchActions(actions: List<SearchAction>) {

@@ -1,6 +1,9 @@
 package com.assistantlauncher.ui.popup
 
+import android.content.ContentUris
+import android.content.Intent
 import android.content.res.Configuration
+import android.provider.CalendarContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -9,10 +12,12 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,9 +58,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -63,12 +70,14 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +87,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -99,6 +109,7 @@ import com.assistantlauncher.R
 import com.assistantlauncher.assistant.SearchEngine
 import com.assistantlauncher.assistant.SearchResultItem
 import com.assistantlauncher.data.AppPreferences
+import com.assistantlauncher.data.BuiltInTool
 import com.assistantlauncher.data.EmptyStateMode
 import com.assistantlauncher.data.LandscapeSide
 import com.assistantlauncher.data.SearchAction
@@ -112,7 +123,8 @@ import kotlinx.coroutines.launch
 
 private enum class PopupMode {
     SEARCH,
-    CALCULATOR
+    CALCULATOR,
+    CALENDAR
 }
 
 /**
@@ -178,7 +190,7 @@ fun SearchMaxPopupOverlay(
     }
 
     BackHandler {
-        if (mode == PopupMode.CALCULATOR) {
+        if (mode != PopupMode.SEARCH) {
             mode = PopupMode.SEARCH
         } else {
             dismissSmoothly()
@@ -196,15 +208,26 @@ fun SearchMaxPopupOverlay(
         }
     }
 
+    val shortcutsVersion by SearchEngine.shortcutsVersion.collectAsState()
+    var expandedApps by remember { mutableStateOf(emptySet<String>()) }
+
+    LaunchedEffect(query) {
+        if (expandedApps.isNotEmpty()) {
+            expandedApps = emptySet()
+        }
+    }
+
     val grouped = remember(
         query,
         prefs.searchShortcuts,
         prefs.searchSettings,
         prefs.searchContacts,
+        prefs.searchPackageNames,
         prefs.recentPackages,
         prefs.launchCounts,
         prefs.maxAppResults,
-        prefs.maxContactResults
+        prefs.maxContactResults,
+        shortcutsVersion
     ) {
         if (query.isBlank()) com.assistantlauncher.assistant.GroupedSearchResults()
         else SearchEngine.searchGroupedInstant(
@@ -212,6 +235,7 @@ fun SearchMaxPopupOverlay(
             includeShortcuts = prefs.searchShortcuts,
             includeSettings = prefs.searchSettings,
             includeContacts = prefs.searchContacts,
+            searchPackageNames = prefs.searchPackageNames,
             recentPackages = prefs.recentPackages,
             launchCounts = prefs.launchCounts,
             maxAppResults = prefs.maxAppResults,
@@ -233,6 +257,10 @@ fun SearchMaxPopupOverlay(
             mostUsed = prefs.emptyStateMode == EmptyStateMode.MOST_USED,
             limit = 4
         )
+    }
+
+    val enabledTools = remember(prefs.tools) {
+        prefs.tools.filter { it.enabled }.map { it.tool }
     }
 
     val enabledActions = remember(prefs.searchActions) {
@@ -295,7 +323,7 @@ fun SearchMaxPopupOverlay(
             }
 
             val maxSheetHeight = when {
-                mode == PopupMode.CALCULATOR -> maxHeight * 0.85f
+                mode == PopupMode.CALCULATOR || mode == PopupMode.CALENDAR -> maxHeight * 0.85f
                 imeVisible -> maxHeight
                 else -> maxHeight * 0.80f
             }
@@ -310,7 +338,7 @@ fun SearchMaxPopupOverlay(
                     .heightIn(max = maxSheetHeight)
             }
 
-            // Borderless floating card anchored to the BOTTOM — only the TOP edge expands upward!
+            // Borderless floating card anchored to the BOTTOM, only the TOP edge expands upward!
             Surface(
                 modifier = sheetModifier
                     .align(alignment)
@@ -339,6 +367,24 @@ fun SearchMaxPopupOverlay(
                                 hapticsEnabled = prefs.hapticsEnabled,
                                 onBack = { mode = PopupMode.SEARCH },
                                 onCopied = onCopied
+                            )
+                        }
+
+                        PopupMode.CALENDAR -> {
+                            CalendarToolView(
+                                hapticsEnabled = prefs.hapticsEnabled,
+                                onBack = { mode = PopupMode.SEARCH },
+                                onOpenSystemCalendar = { millis ->
+                                    val uri = ContentUris.withAppendedId(
+                                        CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(),
+                                        millis
+                                    )
+                                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                    dismissSmoothly()
+                                }
                             )
                         }
 
@@ -393,6 +439,27 @@ fun SearchMaxPopupOverlay(
                                                 }
                                             }
                                         }
+                                        if (enabledTools.isNotEmpty()) {
+                                            PopupToolsRow(
+                                                tools = enabledTools,
+                                                showHeader = true,
+                                                modifier = Modifier.padding(
+                                                    start = 14.dp,
+                                                    end = 14.dp,
+                                                    top = if (emptyStateApps.isNotEmpty()) 2.dp else 12.dp,
+                                                    bottom = 4.dp
+                                                ),
+                                                onToolClick = { tool ->
+                                                    if (prefs.hapticsEnabled) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    mode = when (tool) {
+                                                        BuiltInTool.CALCULATOR -> PopupMode.CALCULATOR
+                                                        BuiltInTool.CALENDAR -> PopupMode.CALENDAR
+                                                    }
+                                                }
+                                            )
+                                        }
                                     } else {
                                         // 1. TOP: Quick Search Actions
                                         if (enabledActions.isNotEmpty()) {
@@ -432,66 +499,27 @@ fun SearchMaxPopupOverlay(
                                             }
                                         }
 
-                                        // 2. MIDDLE: Calculator tool entry
-                                        Surface(
-                                            onClick = {
-                                                if (prefs.hapticsEnabled) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        // 2. MIDDLE: Enabled & ordered tools row
+                                        if (enabledTools.isNotEmpty()) {
+                                            PopupToolsRow(
+                                                tools = enabledTools,
+                                                showHeader = false,
+                                                modifier = Modifier.padding(
+                                                    start = 14.dp,
+                                                    end = 14.dp,
+                                                    top = 7.dp,
+                                                    bottom = 6.dp
+                                                ),
+                                                onToolClick = { tool ->
+                                                    if (prefs.hapticsEnabled) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    mode = when (tool) {
+                                                        BuiltInTool.CALCULATOR -> PopupMode.CALCULATOR
+                                                        BuiltInTool.CALENDAR -> PopupMode.CALENDAR
+                                                    }
                                                 }
-                                                mode = PopupMode.CALCULATOR
-                                            },
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 14.dp, end = 14.dp, top = 7.dp, bottom = 6.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(11.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(percent = 34))
-                                                        .background(MaterialTheme.colorScheme.tertiaryContainer),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Calculate,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                        modifier = Modifier.size(19.dp)
-                                                    )
-                                                }
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "Calculator",
-                                                        style = ExpressiveType.CardTitle,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = "Open floating calculator tool",
-                                                        style = ExpressiveType.ModeChip,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                                        .padding(horizontal = 9.dp, vertical = 2.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "Tool",
-                                                        style = ExpressiveType.ModeChip,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                                    )
-                                                }
-                                            }
+                                            )
                                         }
 
                                         // 3. SEPARATELY BUNDLED RESULTS (reverseLayout = true: index 0 at bottom!):
@@ -520,6 +548,14 @@ fun SearchMaxPopupOverlay(
                                                             outerDp = 22,
                                                             innerDp = 8
                                                         )
+                                                        val appShortcuts = if (prefs.searchShortcuts && item is SearchResultItem.AppItem) {
+                                                            remember(item.packageName, shortcutsVersion) {
+                                                                SearchEngine.getShortcutsForPackage(item.packageName)
+                                                            }
+                                                        } else {
+                                                            emptyList()
+                                                        }
+                                                        val isAppExpanded = item is SearchResultItem.AppItem && expandedApps.contains(item.packageName)
                                                         Box(
                                                             modifier = Modifier.animateItem(
                                                                 fadeInSpec = tween(durationMillis = 210),
@@ -539,7 +575,27 @@ fun SearchMaxPopupOverlay(
                                                                     onLaunchResult(item)
                                                                 },
                                                                 onDial = {},
-                                                                onWhatsApp = {}
+                                                                onWhatsApp = {},
+                                                                appShortcuts = appShortcuts,
+                                                                isExpanded = isAppExpanded,
+                                                                onToggleExpand = {
+                                                                    if (item is SearchResultItem.AppItem) {
+                                                                        if (prefs.hapticsEnabled) {
+                                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                        }
+                                                                        expandedApps = if (isAppExpanded) {
+                                                                            expandedApps - item.packageName
+                                                                        } else {
+                                                                            expandedApps + item.packageName
+                                                                        }
+                                                                    }
+                                                                },
+                                                                onLaunchShortcut = { sc ->
+                                                                    if (prefs.hapticsEnabled) {
+                                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    }
+                                                                    onLaunchResult(sc)
+                                                                }
                                                             )
                                                         }
                                                     }
@@ -649,8 +705,8 @@ fun SearchMaxPopupOverlay(
                                     }
                                 }
 
-                                // 4. FIXED BOTTOM SEARCH BAR — perfectly concentric when empty (24dp + 10dp = 34dp!)
-                                val hasUpperContent = query.isNotBlank() || emptyStateApps.isNotEmpty()
+                                // 4. FIXED BOTTOM SEARCH BAR, perfectly concentric when empty (24dp + 10dp = 34dp!)
+                                val hasUpperContent = query.isNotBlank() || emptyStateApps.isNotEmpty() || enabledTools.isNotEmpty()
                                 val barTopPadding by androidx.compose.animation.core.animateDpAsState(
                                     targetValue = if (hasUpperContent) 6.dp else 10.dp,
                                     animationSpec = androidx.compose.animation.core.tween(180),
@@ -883,7 +939,11 @@ private fun SearchResultRow(
     darkActive: Boolean,
     onTap: () -> Unit,
     onDial: (String) -> Unit,
-    onWhatsApp: (String) -> Unit
+    onWhatsApp: (String) -> Unit,
+    appShortcuts: List<SearchResultItem.ShortcutItem> = emptyList(),
+    isExpanded: Boolean = false,
+    onToggleExpand: () -> Unit = {},
+    onLaunchShortcut: (SearchResultItem.ShortcutItem) -> Unit = {}
 ) {
     val targetRowBg = if (isTopMatch) {
         lerp(
@@ -918,6 +978,11 @@ private fun SearchResultRow(
         animationSpec = ExpressiveMotion.GentlePressSpring,
         label = "rowPressScale"
     )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 190),
+        label = "shortcutChevronRot"
+    )
 
     val waBg = if (darkActive) Color(0xFF174E31) else Color(0xFFD5F5E3)
     val waFg = if (darkActive) Color(0xFF7BE8A6) else Color(0xFF145A32)
@@ -935,26 +1000,54 @@ private fun SearchResultRow(
                 scaleY = pressScale
             }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when (item) {
-                is SearchResultItem.AppItem -> {
-                    AppIconBadge(packageName = item.packageName, size = 38.dp)
-                    Text(
-                        text = item.label,
-                        style = ExpressiveType.RowTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TrailingIndicator(isTopMatch = isTopMatch)
-                }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (item) {
+                    is SearchResultItem.AppItem -> {
+                        AppIconBadge(packageName = item.packageName, size = 38.dp)
+                        Text(
+                            text = item.label,
+                            style = ExpressiveType.SearchEntryTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (appShortcuts.isNotEmpty()) {
+                            Surface(
+                                onClick = onToggleExpand,
+                                shape = CircleShape,
+                                color = if (isExpanded) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = if (isExpanded) "Collapse shortcuts" else "Expand shortcuts",
+                                        tint = if (isExpanded) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .rotate(chevronRotation)
+                                    )
+                                }
+                            }
+                        }
+                        TrailingIndicator(isTopMatch = isTopMatch)
+                    }
 
                 is SearchResultItem.ShortcutItem -> {
                     Box(modifier = Modifier.size(38.dp)) {
@@ -978,7 +1071,7 @@ private fun SearchResultRow(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.label,
-                            style = ExpressiveType.CardTitle,
+                            style = ExpressiveType.SearchEntryTitleCompact,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1011,7 +1104,7 @@ private fun SearchResultRow(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.title,
-                            style = ExpressiveType.CardTitle,
+                            style = ExpressiveType.SearchEntryTitleCompact,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1045,7 +1138,7 @@ private fun SearchResultRow(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.displayName,
-                            style = ExpressiveType.CardTitle,
+                            style = ExpressiveType.SearchEntryTitleCompact,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1089,6 +1182,72 @@ private fun SearchResultRow(
                     }
                 }
             }
+            }
+
+            if (item is SearchResultItem.AppItem && appShortcuts.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = expandVertically(tween(190)) + fadeIn(tween(160)),
+                    exit = shrinkVertically(tween(150)) + fadeOut(tween(110))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                        appShortcuts.forEach { sc ->
+                            Surface(
+                                onClick = { onLaunchShortcut(sc) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Shortcut,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = sc.label,
+                                        style = ExpressiveType.SearchEntryTitleCompact,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1128,3 +1287,111 @@ private fun TrailingIndicator(isTopMatch: Boolean) {
         }
     }
 }
+
+@Composable
+private fun PopupToolsRow(
+    tools: List<BuiltInTool>,
+    showHeader: Boolean,
+    modifier: Modifier = Modifier,
+    onToolClick: (BuiltInTool) -> Unit
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (showHeader) {
+            Text(
+                text = "TOOLS",
+                style = ExpressiveType.SectionLabel,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 6.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            tools.forEach { tool ->
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (pressed) 0.96f else 1f,
+                    animationSpec = ExpressiveMotion.GentlePressSpring,
+                    label = "toolCardScale"
+                )
+                val icon = when (tool) {
+                    BuiltInTool.CALCULATOR -> Icons.Rounded.Calculate
+                    BuiltInTool.CALENDAR -> Icons.Rounded.CalendarMonth
+                }
+                Surface(
+                    onClick = { onToolClick(tool) },
+                    interactionSource = interactionSource,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.tertiaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tool.displayName,
+                                style = ExpressiveType.CardTitle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (tools.size == 1) {
+                                Text(
+                                    text = tool.description,
+                                    style = ExpressiveType.ModeChip,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (tools.size == 1) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = tool.badge,
+                                    style = ExpressiveType.ModeChip,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

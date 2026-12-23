@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">SearchMax Debug</string>
+    <string name="tile_label">SearchMax Debug</string>
+    <string name="shortcut_short_label">SearchMax Debug</string>
+    <string name="shortcut_long_label">Open SearchMax Debug popup</string>
+    <string name="settings_shortcut_long">Open SearchMax Debug settings</string>
+    <string name="edge_notification_title">SearchMax Debug edge handle active</string>
+    <string name="edge_notification_text">Tap to open SearchMax Debug settings</string>
+</resources>

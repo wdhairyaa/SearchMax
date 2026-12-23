@@ -2,7 +2,7 @@
 
 A fast, offline, zero-bloat Android search popup styled with Material 3 Expressive design and variable typography.
 
-[![Version](https://img.shields.io/badge/version-1.0-3B82FF?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
+[![Version](https://img.shields.io/badge/version-1.1-3B82FF?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
 [![Android](https://img.shields.io/badge/Android-13%2B-34A853?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
 [![Offline](https://img.shields.io/badge/Internet_Permission-None-1E66F5?style=flat-square)](#privacy)
 
@@ -89,15 +89,16 @@ A fast, offline, zero-bloat Android search popup styled with Material 3 Expressi
 ## Features
 
 ### Near-0ms Offline Search
-- **Always warm in memory:** Pre-loads apps, static shortcuts, and settings before the popup opens.
+- **Always warm in memory:** Pre-loads apps, shortcuts, and settings before the popup opens.
 - **Instant cold-start snapshot:** Reads a tiny cached index immediately after reboot while refreshing quietly in the background.
-- **Live app tracking:** Listens to Android's `LauncherApps.Callback` so installs and uninstalls stay up to date with no polling.
-- **Same-frame matching:** Pre-tokenized lowercase words, word prefixes, initials (like `yt` for YouTube), a first-character lookup bucket, and progressive narrowing run synchronously with zero debounce delay.
+- **Live app tracking:** Listens to Android's `LauncherApps.Callback` so installs, uninstalls, and shortcuts stay up to date with no polling.
+- **Same-frame matching:** Pre-tokenized lowercase words, word prefixes, initials (like `yt` for YouTube), a first-character lookup bucket, slight 1-character typo matching, and progressive narrowing run synchronously with zero debounce delay.
+- **Optional package-name matching (off by default):** Toggle hidden package ID search on or off in Search Scope.
 - **Pre-rasterized icon cache:** App icons are bounded and cached ahead of time as bitmaps so rows paint cleanly without stuttering.
 - **In-memory Contacts:** When enabled, contacts load once into RAM and stay updated via a `ContentObserver`, keeping keystrokes instant.
 
 ### Triggers
-- **Default Digital Assistant:** Long-press the power button or swipe diagonally from a bottom corner.
+- **Default Digital Assistant:** Long-press the power button or swipe diagonally from a bottom corner (also unlocks live app shortcut launching).
 - **Quick Settings Tile:** Uses Android 14+ `PendingIntent` launching so the shade collapses cleanly into the popup.
 - **Resizable Home Screen Widget (2x1 to 5x1):** Material You pill search bar that launches the translucent floating popup.
 - **Home Screen Shortcut:** Pin a one-tap icon directly from Settings.
@@ -107,10 +108,10 @@ A fast, offline, zero-bloat Android search popup styled with Material 3 Expressi
 ### Bundled Results and Tools
 When typing, results appear cleanly above the pinned bottom search bar from top to bottom:
 1. **Quick Search Actions:** Google, Play Store, YouTube, Default Browser, plus custom URL templates (`{query}` placeholder), all toggleable and drag-reorderable.
-2. **Tools:** Built-in **Calculator** entry that morphs directly inside the popup with one-tap Copy.
+2. **Tools (rounded pills, also shown in blank state):** Built-in **Calculator** and **Calendar** (Month view with tappable scrollable Month/Year picker) that morph directly inside the popup, all toggleable and drag-reorderable from the Search tab.
 3. **Contacts bundle:** Separate group with configurable limit (2 to 10, default 2) and one-tap **WhatsApp** and **Call** actions.
 4. **Phone Settings bundle:** Offline shortcuts for Wi-Fi, Bluetooth, Display, Battery, Dark theme, Apps, and more.
-5. **Apps + Static Shortcuts bundle:** Highest priority, closest to your thumb, sharing a configurable limit (2 to 10, default 5). Apps always fill slots first, and static shortcuts only use remaining spots.
+5. **Apps + App Shortcuts bundle:** Highest priority, closest to your thumb, sharing a configurable limit (2 to 10, default 5). Apps always fill slots first, with expandable shortcut chevrons on apps that have shortcuts. When SearchMax is set as the default digital assistant, Android enables full live and static shortcut launching.
 
 Also includes:
 - **Highlight #1 match + Enter to open** toggle so you always know what pressing Enter launches.

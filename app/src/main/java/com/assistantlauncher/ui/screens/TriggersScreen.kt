@@ -206,9 +206,9 @@ fun TriggersScreen(
                             )
                             Text(
                                 text = if (isAssistantOk) {
-                                    "Active · hold power button or swipe corner"
+                                    "Active, hold power or swipe corner"
                                 } else {
-                                    "Tap to set SearchMax as default assistant"
+                                    "Tap to set as default assistant"
                                 },
                                 style = ExpressiveType.Body,
                                 color = (if (isAssistantOk) okFg else warnFg).copy(alpha = 0.88f)
@@ -253,9 +253,9 @@ fun TriggersScreen(
                             )
                             Text(
                                 text = if (isBatteryUnrestricted) {
-                                    "Unrestricted · keeps SearchMax warm in RAM"
+                                    "Unrestricted, keeps SearchMax warm in RAM"
                                 } else {
-                                    "Tap to open Android battery optimization settings"
+                                    "Tap to open battery optimization settings"
                                 },
                                 style = ExpressiveType.Body,
                                 color = if (isBatteryUnrestricted) okFg.copy(alpha = 0.88f)
@@ -324,7 +324,7 @@ fun TriggersScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Tapping SearchMax (or Quick Tap / side button) opens search immediately",
+                                text = "App icon opens search popup directly",
                                 style = ExpressiveType.Body,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -369,9 +369,9 @@ fun TriggersScreen(
                                 )
                                 Text(
                                     text = if (hasOverlayPermission) {
-                                        "Tap or swipe from the edge in any app"
+                                        "Tap or swipe edge in any app"
                                     } else {
-                                        "Requires “Display over other apps” permission"
+                                        "Needs Display over other apps permission"
                                     },
                                     style = ExpressiveType.Body,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -557,7 +557,7 @@ fun TriggersScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "Fades handle completely invisible after idle time; tapping the spot still wakes & opens search",
+                                            text = "Fades after idle; tap still wakes search",
                                             style = ExpressiveType.Body,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -748,7 +748,7 @@ fun TriggersScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Use static colors", style = ExpressiveType.CardTitle, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    text = if (prefs.useStaticColors) "Using picked Material You palette" else "Following your wallpaper colors",
+                                    text = if (prefs.useStaticColors) "Using selected Material You palette" else "Following your wallpaper colors",
                                     style = ExpressiveType.Body,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -802,7 +802,7 @@ fun TriggersScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("AMOLED black theme", style = ExpressiveType.CardTitle, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    text = "Pure black background & popup sheet with crisp raised pills",
+                                    text = "Pure black background with raised pills",
                                     style = ExpressiveType.Body,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -848,7 +848,7 @@ fun TriggersScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "$activeFontLabel · 11 built-in + custom TTF",
+                                text = "$activeFontLabel · 11 fonts + custom",
                                 style = ExpressiveType.Body,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -976,7 +976,7 @@ private fun FontPickerDialog(
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 Text(
-                                    text = if (hasCustom) "Tap to apply · or replace below" else "Pick any font file from your phone",
+                                    text = if (hasCustom) "Tap to apply or replace" else "Pick a .TTF or .OTF file",
                                     style = ExpressiveType.ModeChip,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                 )

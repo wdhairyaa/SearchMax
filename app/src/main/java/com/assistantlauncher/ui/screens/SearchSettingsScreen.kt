@@ -18,7 +18,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Language
@@ -41,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,11 +64,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.assistantlauncher.assistant.SearchEngine
 import com.assistantlauncher.assistant.SystemStatusHelper
 import com.assistantlauncher.data.AppPreferences
+import com.assistantlauncher.data.BuiltInTool
 import com.assistantlauncher.data.EmptyStateMode
 import com.assistantlauncher.data.SearchAction
 import com.assistantlauncher.data.SearchActionKind
+import com.assistantlauncher.data.ToolPref
 import com.assistantlauncher.ui.theme.ExpressiveType
 import com.assistantlauncher.ui.theme.segmentedShape
 import java.util.UUID
@@ -81,20 +88,25 @@ fun SearchSettingsScreen(
     onSearchShortcutsChange: (Boolean) -> Unit,
     onSearchSettingsChange: (Boolean) -> Unit,
     onSearchContactsToggle: (Boolean) -> Unit,
+    onSearchPackageNamesChange: (Boolean) -> Unit,
     onMaxAppResultsChange: (Int) -> Unit,
     onMaxContactResultsChange: (Int) -> Unit,
     onEnterToOpenChange: (Boolean) -> Unit,
+    onUpdateTools: (List<ToolPref>) -> Unit,
     onUpdateSearchActions: (List<SearchAction>) -> Unit,
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val shortcutsStatus by SearchEngine.shortcutsStatus.collectAsState()
 
     var showAddActionDialog by remember { mutableStateOf(false) }
 
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
+    var draggingToolIndex by remember { mutableIntStateOf(-1) }
+    var dragToolAccumulatedY by remember { mutableFloatStateOf(0f) }
     val rowSwapStepPx = with(density) { 64.dp.toPx() }
 
     if (showAddActionDialog) {
@@ -136,7 +148,7 @@ fun SearchSettingsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Scope, limits, empty state & actions",
+                        text = "Scope, limits, empty state & tools",
                         style = ExpressiveType.Body,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -168,42 +180,51 @@ fun SearchSettingsScreen(
                     ScopeRow(
                         icon = Icons.Rounded.Apps,
                         title = "Apps",
-                        subtitle = "Always enabled · cached in RAM for near-0ms search",
+                        subtitle = "Always on, cached in RAM",
                         checked = true,
                         locked = true,
-                        shape = segmentedShape(0, 4),
+                        shape = segmentedShape(0, 5),
                         onCheckedChange = {}
                     )
                     ScopeRow(
                         icon = Icons.AutoMirrored.Rounded.Shortcut,
-                        title = "Static app shortcuts",
-                        subtitle = "Built-in app actions (Android hides live shortcuts from non-launchers)",
+                        title = "App shortcuts",
+                        subtitle = shortcutsStatus,
                         checked = prefs.searchShortcuts,
                         locked = false,
-                        shape = segmentedShape(1, 4),
+                        shape = segmentedShape(1, 5),
                         onCheckedChange = onSearchShortcutsChange
                     )
                     ScopeRow(
                         icon = Icons.Rounded.Tune,
                         title = "Phone settings",
-                        subtitle = "Wi-Fi, Bluetooth, Display, Battery & 25+ shortcuts",
+                        subtitle = "Wi-Fi, Bluetooth, Display, Battery & more",
                         checked = prefs.searchSettings,
                         locked = false,
-                        shape = segmentedShape(2, 4),
+                        shape = segmentedShape(2, 5),
                         onCheckedChange = onSearchSettingsChange
                     )
                     ScopeRow(
                         icon = Icons.Rounded.Person,
                         title = "Contacts",
                         subtitle = if (hasContactsPermission) {
-                            "In-memory contact index with WhatsApp & Call buttons"
+                            "RAM index with WhatsApp & Call"
                         } else {
-                            "Tap to grant Contacts access (stored only in RAM)"
+                            "Tap to allow Contacts access"
                         },
                         checked = prefs.searchContacts && hasContactsPermission,
                         locked = false,
-                        shape = segmentedShape(3, 4),
+                        shape = segmentedShape(3, 5),
                         onCheckedChange = onSearchContactsToggle
+                    )
+                    ScopeRow(
+                        icon = Icons.Rounded.Code,
+                        title = "Search package names",
+                        subtitle = "Match hidden IDs like com.google",
+                        checked = prefs.searchPackageNames,
+                        locked = false,
+                        shape = segmentedShape(4, 5),
+                        onCheckedChange = onSearchPackageNamesChange
                     )
                 }
             }
@@ -244,7 +265,7 @@ fun SearchSettingsScreen(
                                 )
                             }
                             Text(
-                                text = "Apps always fill slots first; shortcuts only use remaining spots",
+                                text = "Apps fill first; shortcuts use remaining slots",
                                 style = ExpressiveType.ModeChip,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -292,7 +313,7 @@ fun SearchSettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Highlights the #1 match so you see what pressing Enter launches",
+                                    text = "Highlights #1 match opened by Enter",
                                     style = ExpressiveType.Body,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -386,7 +407,7 @@ fun SearchSettingsScreen(
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                     Text(
-                                        text = "Shows system-wide top 4 apps instead of just SearchMax launches",
+                                        text = "Shows system-wide top 4 apps",
                                         style = ExpressiveType.ModeChip,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                                     )
@@ -590,6 +611,159 @@ fun SearchSettingsScreen(
                                         onUpdateSearchActions(
                                             actions.map {
                                                 if (it.id == action.id) it.copy(enabled = enabled) else it
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Tools (drag-reorder + toggle, shown in blank state & while searching)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(
+                        text = "TOOLS",
+                        style = ExpressiveType.SectionLabel,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Shown when empty and while searching",
+                        style = ExpressiveType.ModeChip,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val toolList = prefs.tools
+                    toolList.forEachIndexed { index, toolPref ->
+                        val isDragging = draggingToolIndex == index
+                        val toolIcon = when (toolPref.tool) {
+                            BuiltInTool.CALCULATOR -> Icons.Rounded.Calculate
+                            BuiltInTool.CALENDAR -> Icons.Rounded.CalendarMonth
+                        }
+
+                        Surface(
+                            shape = if (isDragging) RoundedCornerShape(24.dp) else segmentedShape(index, toolList.size),
+                            color = if (isDragging) {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            shadowElevation = if (isDragging) 10.dp else 0.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 10f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragToolAccumulatedY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .pointerInput(toolList.size, index) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    draggingToolIndex = index
+                                                    dragToolAccumulatedY = 0f
+                                                    if (prefs.hapticsEnabled) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    draggingToolIndex = -1
+                                                    dragToolAccumulatedY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggingToolIndex = -1
+                                                    dragToolAccumulatedY = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragToolAccumulatedY += dragAmount.y
+                                                    val cur = draggingToolIndex
+                                                    if (cur != -1) {
+                                                        if (dragToolAccumulatedY > rowSwapStepPx && cur < toolList.lastIndex) {
+                                                            val mutable = toolList.toMutableList()
+                                                            val moved = mutable.removeAt(cur)
+                                                            mutable.add(cur + 1, moved)
+                                                            onUpdateTools(mutable)
+                                                            draggingToolIndex = cur + 1
+                                                            dragToolAccumulatedY -= rowSwapStepPx
+                                                        } else if (dragToolAccumulatedY < -rowSwapStepPx && cur > 0) {
+                                                            val mutable = toolList.toMutableList()
+                                                            val moved = mutable.removeAt(cur)
+                                                            mutable.add(cur - 1, moved)
+                                                            onUpdateTools(mutable)
+                                                            draggingToolIndex = cur - 1
+                                                            dragToolAccumulatedY += rowSwapStepPx
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragHandle,
+                                        contentDescription = "Drag to reorder",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(percent = 34))
+                                        .background(MaterialTheme.colorScheme.tertiaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = toolIcon,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = toolPref.tool.displayName,
+                                        style = ExpressiveType.CardTitle,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = toolPref.tool.description,
+                                        style = ExpressiveType.ModeChip,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Switch(
+                                    checked = toolPref.enabled,
+                                    onCheckedChange = { enabled ->
+                                        onUpdateTools(
+                                            toolList.map {
+                                                if (it.tool == toolPref.tool) it.copy(enabled = enabled) else it
                                             }
                                         )
                                     }

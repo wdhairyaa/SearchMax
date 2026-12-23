@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,10 @@ fun AppIconBadge(
     val squircle = RoundedCornerShape(percent = 34)
 
     if (builtIn != null) {
+        val icon = when (builtIn) {
+            BuiltInTool.CALCULATOR -> Icons.Rounded.Calculate
+            BuiltInTool.CALENDAR -> Icons.Rounded.CalendarMonth
+        }
         Box(
             modifier = modifier
                 .size(size)
@@ -40,7 +45,7 @@ fun AppIconBadge(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Calculate,
+                imageVector = icon,
                 contentDescription = builtIn.displayName,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.size(size * 0.56f)

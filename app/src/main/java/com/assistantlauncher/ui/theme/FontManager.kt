@@ -18,7 +18,8 @@ data class FontFamilyPack(
     val display: FontFamily,
     val title: FontFamily,
     val label: FontFamily,
-    val body: FontFamily
+    val body: FontFamily,
+    val searchEntry: FontFamily
 )
 
 /**
@@ -98,7 +99,7 @@ object FontManager {
 
         val pack = when (font) {
             AppFont.GOOGLE_SANS_FLEX -> buildGoogleSansFlexPack()
-            AppFont.ROBOTO -> buildVariablePack(R.font.roboto)
+            AppFont.ROBOTO -> buildVariablePack(R.font.roboto, hasWidthAxis = true)
             AppFont.GEIST -> buildVariablePack(R.font.geist)
             AppFont.INTER -> buildVariablePack(R.font.inter)
             AppFont.MONTSERRAT -> buildVariablePack(R.font.montserrat)
@@ -132,28 +133,40 @@ object FontManager {
     private fun buildGoogleSansFlexPack(): FontFamilyPack = FontFamilyPack(
         display = flex(weight = 700, width = 112f, roundness = 92f, opticalSize = 32f),
         title = flex(weight = 640, width = 104f, roundness = 85f, opticalSize = 16f),
-        label = flex(weight = 650, width = 106f, roundness = 70f, opticalSize = 12f),
-        body = flex(weight = 440, width = 100f, roundness = 28f, opticalSize = 14f)
+        label = flex(weight = 650, width = 100f, roundness = 70f, opticalSize = 12f),
+        body = flex(weight = 440, width = 100f, roundness = 28f, opticalSize = 14f),
+        searchEntry = flex(weight = 610, width = 88f, roundness = 75f, opticalSize = 16f)
     )
 
     @OptIn(ExperimentalTextApi::class)
-    private fun variableWeight(resId: Int, weight: Int): FontFamily =
+    private fun variableWeight(resId: Int, weight: Int, width: Float? = null): FontFamily =
         FontFamily(
             Font(
                 resId = resId,
                 weight = FontWeight(weight),
-                variationSettings = FontVariation.Settings(
-                    FontVariation.weight(weight)
-                )
+                variationSettings = if (width != null) {
+                    FontVariation.Settings(
+                        FontVariation.weight(weight),
+                        FontVariation.width(width)
+                    )
+                } else {
+                    FontVariation.Settings(
+                        FontVariation.weight(weight)
+                    )
+                }
             )
         )
 
-    private fun buildVariablePack(resId: Int): FontFamilyPack = FontFamilyPack(
-        display = variableWeight(resId, 700),
-        title = variableWeight(resId, 640),
-        label = variableWeight(resId, 650),
-        body = variableWeight(resId, 440)
-    )
+    private fun buildVariablePack(resId: Int, hasWidthAxis: Boolean = false): FontFamilyPack {
+        val title = variableWeight(resId, 640, width = if (hasWidthAxis) 100f else null)
+        return FontFamilyPack(
+            display = variableWeight(resId, 700, width = if (hasWidthAxis) 100f else null),
+            title = title,
+            label = variableWeight(resId, 650, width = if (hasWidthAxis) 100f else null),
+            body = variableWeight(resId, 440, width = if (hasWidthAxis) 100f else null),
+            searchEntry = if (hasWidthAxis) variableWeight(resId, 610, width = 87.5f) else title
+        )
+    }
 
     private fun buildCustomPack(context: Context): FontFamilyPack {
         val file = customFontFile(context)
@@ -172,7 +185,8 @@ object FontManager {
                 display = bold,
                 title = bold,
                 label = bold,
-                body = single
+                body = single,
+                searchEntry = bold
             )
         }.getOrElse {
             buildGoogleSansFlexPack()

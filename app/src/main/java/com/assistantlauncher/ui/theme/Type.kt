@@ -17,6 +17,8 @@ data class ExpressiveTypeScale(
     val popupHeader: TextStyle,
     val rowTitle: TextStyle,
     val rowTitlePressed: TextStyle,
+    val searchEntryTitle: TextStyle,
+    val searchEntryTitleCompact: TextStyle,
     val cardTitle: TextStyle,
     val modeChip: TextStyle,
     val sectionLabel: TextStyle,
@@ -77,6 +79,20 @@ fun buildExpressiveTypeScale(pack: FontFamilyPack): ExpressiveTypeScale = Expres
         lineHeight = 21.sp,
         letterSpacing = (-0.15).sp
     ),
+    searchEntryTitle = TextStyle(
+        fontFamily = pack.searchEntry,
+        fontWeight = FontWeight(610),
+        fontSize = 16.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.05).sp
+    ),
+    searchEntryTitleCompact = TextStyle(
+        fontFamily = pack.searchEntry,
+        fontWeight = FontWeight(600),
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.03).sp
+    ),
     cardTitle = TextStyle(
         fontFamily = pack.title,
         fontWeight = FontWeight(620),
@@ -136,7 +152,7 @@ val LocalExpressiveType = compositionLocalOf<ExpressiveTypeScale> {
 }
 
 /**
- * Dynamic font helper used by CalculatorToolView so custom display sizes also follow the selected app font.
+ * Dynamic font helper used by CalculatorToolView and CalendarToolView so custom sizes follow the active font.
  */
 @Composable
 fun googleSansFlex(
@@ -151,6 +167,7 @@ fun googleSansFlex(
     val pack = LocalExpressiveType.current.pack
     val family = when {
         size.value >= 24f -> pack.display
+        width < 96f -> pack.searchEntry
         weight >= 600 && size.value >= 15f -> pack.title
         weight >= 600 -> pack.label
         else -> pack.body
@@ -174,6 +191,8 @@ object ExpressiveType {
     val PopupHeader: TextStyle @Composable get() = LocalExpressiveType.current.popupHeader
     val RowTitle: TextStyle @Composable get() = LocalExpressiveType.current.rowTitle
     val RowTitlePressed: TextStyle @Composable get() = LocalExpressiveType.current.rowTitlePressed
+    val SearchEntryTitle: TextStyle @Composable get() = LocalExpressiveType.current.searchEntryTitle
+    val SearchEntryTitleCompact: TextStyle @Composable get() = LocalExpressiveType.current.searchEntryTitleCompact
     val CardTitle: TextStyle @Composable get() = LocalExpressiveType.current.cardTitle
     val ModeChip: TextStyle @Composable get() = LocalExpressiveType.current.modeChip
     val SectionLabel: TextStyle @Composable get() = LocalExpressiveType.current.sectionLabel

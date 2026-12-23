@@ -41,7 +41,7 @@ enum class AppFont(val label: String, val category: String) {
 enum class EmptyStateMode(val label: String, val description: String) {
     BLANK("Blank", "Nothing shown until you type"),
     RECENT("Recently launched", "Last 4 apps opened from SearchMax"),
-    MOST_USED("Most used", "Top 4 apps (uses Usage Access if granted)")
+    MOST_USED("Most used", "Top 4 apps via Usage Access")
 }
 
 enum class SearchActionKind {
@@ -153,7 +153,54 @@ enum class BuiltInTool(
         displayName = "Calculator",
         description = "Floating calculator inside the popup",
         badge = "Tool"
+    ),
+    CALENDAR(
+        packageId = "tool:calendar",
+        displayName = "Calendar",
+        description = "Quick month view inside the popup",
+        badge = "Tool"
     )
+}
+
+data class ToolPref(
+    val tool: BuiltInTool,
+    val enabled: Boolean = true
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", tool.name)
+        put("enabled", enabled)
+    }
+
+    companion object {
+        val DEFAULTS: List<ToolPref> = BuiltInTool.entries.map { ToolPref(it, enabled = true) }
+
+        fun encodeList(items: List<ToolPref>): String {
+            val arr = JSONArray()
+            items.forEach { arr.put(it.toJson()) }
+            return arr.toString()
+        }
+
+        fun decodeList(raw: String): List<ToolPref> {
+            if (raw.isBlank()) return DEFAULTS
+            return runCatching {
+                val arr = JSONArray(raw)
+                val seen = HashSet<BuiltInTool>()
+                val out = mutableListOf<ToolPref>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val tool = runCatching { BuiltInTool.valueOf(obj.getString("id")) }.getOrNull() ?: continue
+                    if (seen.add(tool)) {
+                        out.add(ToolPref(tool, enabled = obj.optBoolean("enabled", true)))
+                    }
+                }
+                // Append any newly added built-in tools automatically
+                BuiltInTool.entries.forEach { tool ->
+                    if (seen.add(tool)) out.add(ToolPref(tool, enabled = true))
+                }
+                if (out.isEmpty()) DEFAULTS else out
+            }.getOrDefault(DEFAULTS)
+        }
+    }
 }
 
 data class PinnedEntry(
@@ -174,10 +221,13 @@ data class AppPreferences(
     val searchShortcuts: Boolean = true,
     val searchSettings: Boolean = true,
     val searchContacts: Boolean = false,
+    val searchPackageNames: Boolean = false,
     // Result limits & Enter behavior
     val maxAppResults: Int = 5,
     val maxContactResults: Int = 2,
     val enterToOpen: Boolean = true,
+    // Tools (reorderable + toggleable, shown in blank state and search)
+    val tools: List<ToolPref> = ToolPref.DEFAULTS,
     // Quick search actions (reorderable + toggleable + custom)
     val searchActions: List<SearchAction> = SearchAction.DEFAULTS,
     // Floating edge handle

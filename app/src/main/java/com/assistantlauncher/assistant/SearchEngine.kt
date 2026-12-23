@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
@@ -18,6 +19,9 @@ import androidx.compose.runtime.Immutable
 import com.assistantlauncher.MainActivity
 import com.assistantlauncher.data.SearchAction
 import com.assistantlauncher.data.SearchActionKind
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -53,10 +57,11 @@ sealed interface SearchResultItem {
         val labelLower: String,
         val words: Array<String>,
         val initials: String,
-        val intent: Intent,
+        val intent: Intent? = null,
+        val shortcutId: String? = null,
         override val score: Int = 0
     ) : SearchResultItem {
-        override val id: String get() = "sc:$packageName:$label:${intent.toUri(0).hashCode()}"
+        override val id: String get() = "sc:$packageName:${shortcutId ?: label}:${intent?.toUri(0)?.hashCode() ?: 0}"
     }
 
     @Immutable
@@ -106,10 +111,10 @@ data class GroupedSearchResults(
 /**
  * Near-0ms, 100% offline in-memory search engine for SearchMax:
  * 1. Stale-while-revalidate disk snapshot (cacheDir) for instant post-reboot startup.
- * 2. Live LauncherApps.Callback & Contacts ContentObserver (zero polling on popup open).
+ * 2. Live LauncherApps.Callback (including shortcut updates) & Contacts ContentObserver.
  * 3. Pre-tokenized lowercase words/initials + first-character inverted prefix index.
  * 4. Incremental narrowing cache (typing "s" -> "sp" -> "spo" only rescans the tiny subset).
- * 5. Synchronous searchInstant() — zero coroutine hop, zero debounce, same-frame UI updates.
+ * 5. Synchronous searchGroupedInstant() with zero coroutine hop and zero debounce.
  * 6. Pre-warmed bounded ImageBitmap IconCache so icons render immediately on Frame 1.
  */
 object SearchEngine {
@@ -136,6 +141,15 @@ object SearchEngine {
     private var cachedShortcuts: Array<SearchResultItem.ShortcutItem> = emptyArray()
 
     @Volatile
+    private var shortcutsByPkg: Map<String, List<SearchResultItem.ShortcutItem>> = emptyMap()
+
+    private val _shortcutsVersion = MutableStateFlow(0)
+    val shortcutsVersion: StateFlow<Int> = _shortcutsVersion.asStateFlow()
+
+    private val _shortcutsStatus = MutableStateFlow("Checking shortcuts...")
+    val shortcutsStatus: StateFlow<String> = _shortcutsStatus.asStateFlow()
+
+    @Volatile
     private var cachedContacts: Array<SearchResultItem.ContactItem> = emptyArray()
 
     @Volatile
@@ -143,6 +157,7 @@ object SearchEngine {
 
     // Incremental narrowing cache for zero-allocation progressive typing
     private var lastQuery: String = ""
+    private var lastSearchPackageNames: Boolean = false
     private var lastAppCandidates: Array<SearchResultItem.AppItem>? = null
 
     private fun buildSetting(
@@ -222,9 +237,9 @@ object SearchEngine {
             // 3. Pre-rasterize app icons in background so Frame 1 renders with zero Canvas decode
             IconCache.preloadPackages(appCtx, apps.map { it.packageName })
 
-            // 4. Refresh static shortcuts XML metadata (best-effort)
+            // 4. Refresh ALL app shortcuts (LauncherApps when default assistant + upgraded static XML fallback)
             if (includeShortcuts) {
-                cachedShortcuts = indexStaticShortcuts(appCtx, apps)
+                publishShortcuts(indexAllShortcuts(appCtx, apps))
             }
 
             // 5. Load lightweight contacts index into RAM so contact search is also < 0.2 ms
@@ -232,6 +247,33 @@ object SearchEngine {
                 cachedContacts = indexContacts(appCtx)
             }
         }
+    }
+
+    /**
+     * Re-indexes shortcuts asynchronously (e.g., right after user enables Default Assistant).
+     */
+    fun refreshShortcutsAsync(context: Context) {
+        val appCtx = context.applicationContext
+        bgExecutor.execute {
+            val apps = if (cachedApps.isNotEmpty()) cachedApps else indexApps(appCtx).also { publishApps(it) }
+            publishShortcuts(indexAllShortcuts(appCtx, apps))
+        }
+    }
+
+    /**
+     * O(1) lookup for expandable app chevron shortcuts inside the popup.
+     */
+    fun getShortcutsForPackage(packageName: String): List<SearchResultItem.ShortcutItem> =
+        shortcutsByPkg[packageName].orEmpty()
+
+    private fun publishShortcuts(all: Array<SearchResultItem.ShortcutItem>) {
+        cachedShortcuts = all
+        val grouped = HashMap<String, MutableList<SearchResultItem.ShortcutItem>>()
+        for (sc in all) {
+            grouped.getOrPut(sc.packageName) { ArrayList(4) }.add(sc)
+        }
+        shortcutsByPkg = grouped
+        _shortcutsVersion.value = _shortcutsVersion.value + 1
     }
 
     /**
@@ -275,6 +317,14 @@ object SearchEngine {
                 override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
                     rebuildAppsAndShortcuts(appCtx)
                 }
+
+                override fun onShortcutsChanged(
+                    packageName: String,
+                    shortcuts: MutableList<ShortcutInfo>,
+                    user: UserHandle
+                ) {
+                    refreshShortcutsAsync(appCtx)
+                }
             }, Handler(Looper.getMainLooper()))
         }
     }
@@ -304,7 +354,7 @@ object SearchEngine {
             publishApps(apps)
             saveSnapshot(appCtx, apps)
             IconCache.preloadPackages(appCtx, apps.map { it.packageName })
-            cachedShortcuts = indexStaticShortcuts(appCtx, apps)
+            publishShortcuts(indexAllShortcuts(appCtx, apps))
         }
     }
 
@@ -429,106 +479,298 @@ object SearchEngine {
     }
 
     /**
-     * Best-effort parser for static shortcuts in apps' android.app.shortcuts XML metadata.
-     * Keeps only shortcuts targeting exported activities so tapping never crashes.
+     * Loads ALL app shortcuts (static + dynamic):
+     * 1. When SearchMax is the active Default Digital Assistant (VoiceInteractionService),
+     *    Android automatically grants LauncherApps.hasShortcutHostPermission() == true!
+     *    That gives native access to EVERY manifest AND dynamic shortcut (including Navi,
+     *    GPay, Paytm, Chrome, Gmail, WhatsApp, and non-exported targets) with zero extra
+     *    permissions, and launches them directly via LauncherApps.startShortcut().
+     * 2. Falls back to an upgraded static shortcuts.xml parser checking ALL launcher activities
+     *    and activity-aliases, handling multiple <intent> tags (last intent wins), relative
+     *    class names, targetActivity fallback, missing XML namespaces, and <extra> tags.
      */
-    private fun indexStaticShortcuts(
+    private fun indexAllShortcuts(
         context: Context,
         apps: Array<SearchResultItem.AppItem>
     ): Array<SearchResultItem.ShortcutItem> {
         val pm = context.packageManager
         val results = ArrayList<SearchResultItem.ShortcutItem>()
-        val androidNs = "http://schemas.android.com/apk/res/android"
+        val seenByPkgAndLabel = HashSet<String>(256)
+        val appsMap = apps.associateBy { it.packageName }
+        val user = Process.myUserHandle()
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val hasHostAccess = launcherApps != null && runCatching {
+            launcherApps.hasShortcutHostPermission()
+        }.getOrDefault(false)
+        var nativeCount = 0
 
-        for (app in apps) {
-            val compClass = app.componentClass ?: continue
-            runCatching {
-                val ai = pm.getActivityInfo(
-                    ComponentName(app.packageName, compClass),
-                    PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+        // Path A: Official Android LauncherApps API (active Default Digital Assistant / Launcher)
+        if (hasHostAccess) {
+            val baseFlags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+            val pinnedFlags = baseFlags or LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+            val collectedInfos = ArrayList<ShortcutInfo>(128)
+
+            // Fast path: try one global IPC call first
+            val globalOk = runCatching {
+                val q = LauncherApps.ShortcutQuery().apply { setQueryFlags(pinnedFlags) }
+                val list = launcherApps!!.getShortcuts(q, user).orEmpty()
+                if (list.isNotEmpty()) {
+                    collectedInfos.addAll(list)
+                    true
+                } else false
+            }.getOrElse {
+                runCatching {
+                    val q = LauncherApps.ShortcutQuery().apply { setQueryFlags(baseFlags) }
+                    val list = launcherApps!!.getShortcuts(q, user).orEmpty()
+                    if (list.isNotEmpty()) {
+                        collectedInfos.addAll(list)
+                        true
+                    } else false
+                }.getOrDefault(false)
+            }
+
+            // Per-package fallback in case OEM ROM requires setPackage()
+            if (!globalOk) {
+                for (app in apps) {
+                    runCatching {
+                        val query = LauncherApps.ShortcutQuery().apply {
+                            setPackage(app.packageName)
+                            setQueryFlags(baseFlags)
+                        }
+                        collectedInfos.addAll(launcherApps!!.getShortcuts(query, user).orEmpty())
+                    }
+                }
+            }
+
+            val groupedInfos = collectedInfos
+                .filter { it.isEnabled }
+                .groupBy { it.`package` }
+
+            for ((pkg, infos) in groupedInfos) {
+                val app = appsMap[pkg] ?: continue
+                val sorted = infos.sortedWith(
+                    compareBy<ShortcutInfo>(
+                        { if (it.isDeclaredInManifest) 0 else 1 },
+                        { it.rank }
+                    )
                 )
-                val xmlResId = ai.metaData?.getInt("android.app.shortcuts", 0) ?: 0
-                if (xmlResId == 0) return@runCatching
-
-                val resources = pm.getResourcesForApplication(app.packageName)
-                val parser = resources.getXml(xmlResId)
-
-                var inShortcut = false
-                var shortcutEnabled = true
-                var shortLabel: String? = null
-                var longLabel: String? = null
-                var intentAction: String? = null
-                var targetPkg: String? = null
-                var targetCls: String? = null
-                var dataUri: String? = null
                 var addedForApp = 0
+                for (info in sorted) {
+                    if (addedForApp >= 12) break
+                    val label = (info.shortLabel?.toString() ?: info.longLabel?.toString())
+                        ?.trim().orEmpty()
+                    if (label.isEmpty()) continue
+                    val lower = label.lowercase()
+                    val dedupKey = "$pkg|$lower"
+                    if (!seenByPkgAndLabel.add(dedupKey)) continue
+                    val words = splitTokens(lower)
+                    results.add(
+                        SearchResultItem.ShortcutItem(
+                            packageName = pkg,
+                            appLabel = app.label,
+                            appLabelLower = app.labelLower,
+                            label = label,
+                            labelLower = lower,
+                            words = words,
+                            initials = computeInitials(words),
+                            intent = info.intent,
+                            shortcutId = info.id
+                        )
+                    )
+                    addedForApp++
+                    nativeCount++
+                }
+            }
+        }
 
-                var event = parser.eventType
-                while (event != XmlPullParser.END_DOCUMENT && addedForApp < 4) {
-                    when (event) {
-                        XmlPullParser.START_TAG -> {
-                            when (parser.name) {
-                                "shortcut" -> {
-                                    inShortcut = true
-                                    shortcutEnabled = parser.getAttributeBooleanValue(androidNs, "enabled", true)
-                                    shortLabel = resolveLabelAttr(parser, androidNs, "shortcutShortLabel", resources)
-                                    longLabel = resolveLabelAttr(parser, androidNs, "shortcutLongLabel", resources)
-                                    intentAction = null
-                                    targetPkg = null
-                                    targetCls = null
-                                    dataUri = null
-                                }
-                                "intent" -> if (inShortcut) {
-                                    intentAction = parser.getAttributeValue(androidNs, "action") ?: intentAction
-                                    targetPkg = parser.getAttributeValue(androidNs, "targetPackage") ?: targetPkg
-                                    targetCls = parser.getAttributeValue(androidNs, "targetClass") ?: targetCls
-                                    dataUri = parser.getAttributeValue(androidNs, "data") ?: dataUri
+        // Pre-map ALL launcher activities and activity-aliases per package for static XML fallback
+        val launcherComponentsByPkg = HashMap<String, MutableList<ComponentName>>()
+        runCatching {
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val flags = (PackageManager.GET_META_DATA or PackageManager.MATCH_ALL).toLong()
+            pm.queryIntentActivities(
+                launcherIntent,
+                PackageManager.ResolveInfoFlags.of(flags)
+            ).forEach { ri ->
+                val ai = ri.activityInfo ?: return@forEach
+                launcherComponentsByPkg
+                    .getOrPut(ai.packageName) { ArrayList(2) }
+                    .add(ComponentName(ai.packageName, ai.name))
+            }
+        }
+
+        // Path B: Upgraded static shortcuts.xml parser (covers non-assistant mode or any missing apps)
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        data class ParsedIntent(
+            val action: String?,
+            val targetPkg: String?,
+            val targetCls: String?,
+            val dataUri: String?,
+            val extras: List<Pair<String, String>>
+        )
+
+        var staticCount = 0
+        for (app in apps) {
+            val components = launcherComponentsByPkg[app.packageName]
+                ?: listOfNotNull(app.componentClass?.let { ComponentName(app.packageName, it) })
+            var addedForApp = 0
+            val checkedXmlIds = HashSet<Int>(2)
+
+            for (comp in components) {
+                if (addedForApp >= 12) break
+                runCatching {
+                    val ai = pm.getActivityInfo(
+                        comp,
+                        PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+                    )
+                    val xmlResId = ai.metaData?.getInt("android.app.shortcuts", 0) ?: 0
+                    if (xmlResId == 0 || !checkedXmlIds.add(xmlResId)) return@runCatching
+
+                    val resources = pm.getResourcesForApplication(app.packageName)
+                    val parser = resources.getXml(xmlResId)
+
+                    var inShortcut = false
+                    var shortcutEnabled = true
+                    var shortLabel: String? = null
+                    var longLabel: String? = null
+                    var parsedIntents = mutableListOf<ParsedIntent>()
+                    var curAction: String? = null
+                    var curTargetPkg: String? = null
+                    var curTargetCls: String? = null
+                    var curDataUri: String? = null
+                    var curExtras = mutableListOf<Pair<String, String>>()
+                    var inIntent = false
+
+                    fun attrStr(name: String): String? {
+                        val resId = parser.getAttributeResourceValue(androidNs, name, 0)
+                            .takeIf { it != 0 }
+                            ?: parser.getAttributeResourceValue(null, name, 0)
+                        if (resId != 0) {
+                            val resolved = runCatching { resources.getString(resId) }.getOrNull()
+                            if (!resolved.isNullOrBlank()) return resolved
+                        }
+                        return parser.getAttributeValue(androidNs, name)
+                            ?: parser.getAttributeValue(null, name)
+                    }
+
+                    fun attrBool(name: String, default: Boolean): Boolean {
+                        return if (parser.getAttributeValue(androidNs, name) != null) {
+                            parser.getAttributeBooleanValue(androidNs, name, default)
+                        } else if (parser.getAttributeValue(null, name) != null) {
+                            parser.getAttributeBooleanValue(null, name, default)
+                        } else default
+                    }
+
+                    var event = parser.eventType
+                    while (event != XmlPullParser.END_DOCUMENT && addedForApp < 12) {
+                        when (event) {
+                            XmlPullParser.START_TAG -> {
+                                when (parser.name) {
+                                    "shortcut" -> {
+                                        inShortcut = true
+                                        shortcutEnabled = attrBool("enabled", true)
+                                        shortLabel = resolveLabelAttr(parser, androidNs, "shortcutShortLabel", resources)
+                                        longLabel = resolveLabelAttr(parser, androidNs, "shortcutLongLabel", resources)
+                                        parsedIntents = mutableListOf()
+                                        inIntent = false
+                                    }
+                                    "intent" -> if (inShortcut) {
+                                        inIntent = true
+                                        curAction = attrStr("action")
+                                        curTargetPkg = attrStr("targetPackage")
+                                        curTargetCls = attrStr("targetClass")
+                                            ?: attrStr("targetActivity")?.replace('$', '_')
+                                        curDataUri = attrStr("data")
+                                        curExtras = mutableListOf()
+                                    }
+                                    "extra" -> if (inShortcut && inIntent) {
+                                        val key = attrStr("name")
+                                        val value = attrStr("value")
+                                        if (!key.isNullOrBlank() && value != null) {
+                                            curExtras.add(key to value)
+                                        }
+                                    }
                                 }
                             }
-                        }
-                        XmlPullParser.END_TAG -> {
-                            if (parser.name == "shortcut" && inShortcut) {
-                                inShortcut = false
-                                val bestLabel = (shortLabel ?: longLabel)?.trim().orEmpty()
-                                if (shortcutEnabled && bestLabel.isNotEmpty() && (!intentAction.isNullOrBlank() || !targetCls.isNullOrBlank())) {
-                                    val scIntent = Intent(intentAction ?: Intent.ACTION_VIEW).apply {
-                                        if (!dataUri.isNullOrBlank()) {
-                                            data = Uri.parse(dataUri)
-                                        }
-                                        val pkg = targetPkg ?: app.packageName
-                                        if (!targetCls.isNullOrBlank()) {
-                                            component = ComponentName(pkg, targetCls!!)
-                                        } else {
-                                            `package` = pkg
-                                        }
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    val resolved = pm.resolveActivity(scIntent, PackageManager.ResolveInfoFlags.of(0))
-                                    if (resolved?.activityInfo?.exported == true) {
-                                        val lower = bestLabel.lowercase()
-                                        val words = splitTokens(lower)
-                                        results.add(
-                                            SearchResultItem.ShortcutItem(
-                                                packageName = app.packageName,
-                                                appLabel = app.label,
-                                                appLabelLower = app.labelLower,
-                                                label = bestLabel,
-                                                labelLower = lower,
-                                                words = words,
-                                                initials = computeInitials(words),
-                                                intent = scIntent
+                            XmlPullParser.END_TAG -> {
+                                when (parser.name) {
+                                    "intent" -> if (inShortcut && inIntent) {
+                                        inIntent = false
+                                        parsedIntents.add(
+                                            ParsedIntent(
+                                                action = curAction,
+                                                targetPkg = curTargetPkg,
+                                                targetCls = curTargetCls,
+                                                dataUri = curDataUri,
+                                                extras = curExtras
                                             )
                                         )
-                                        addedForApp++
+                                    }
+                                    "shortcut" -> if (inShortcut) {
+                                        inShortcut = false
+                                        val bestLabel = (shortLabel ?: longLabel)?.trim().orEmpty()
+                                        val lower = bestLabel.lowercase()
+                                        // Android shortcut back-stack semantics: LAST <intent> is the leaf screen
+                                        val leaf = parsedIntents.lastOrNull()
+                                        if (shortcutEnabled && bestLabel.isNotEmpty() && leaf != null &&
+                                            (!leaf.action.isNullOrBlank() || !leaf.targetCls.isNullOrBlank() || !leaf.dataUri.isNullOrBlank())
+                                        ) {
+                                            val pkg = leaf.targetPkg?.takeIf { it.isNotBlank() } ?: app.packageName
+                                            val resolvedCls = leaf.targetCls?.let { cls ->
+                                                if (cls.startsWith(".")) "$pkg$cls" else cls
+                                            }
+                                            val scIntent = Intent(leaf.action ?: Intent.ACTION_VIEW).apply {
+                                                if (!leaf.dataUri.isNullOrBlank()) {
+                                                    data = Uri.parse(leaf.dataUri)
+                                                }
+                                                if (!resolvedCls.isNullOrBlank()) {
+                                                    component = ComponentName(pkg, resolvedCls)
+                                                } else {
+                                                    `package` = pkg
+                                                }
+                                                for ((k, v) in leaf.extras) {
+                                                    putExtra(k, v)
+                                                }
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            val resolved = pm.resolveActivity(scIntent, PackageManager.ResolveInfoFlags.of(0))
+                                            if (resolved?.activityInfo?.exported == true &&
+                                                seenByPkgAndLabel.add("${app.packageName}|$lower")
+                                            ) {
+                                                val words = splitTokens(lower)
+                                                results.add(
+                                                    SearchResultItem.ShortcutItem(
+                                                        packageName = app.packageName,
+                                                        appLabel = app.label,
+                                                        appLabelLower = app.labelLower,
+                                                        label = bestLabel,
+                                                        labelLower = lower,
+                                                        words = words,
+                                                        initials = computeInitials(words),
+                                                        intent = scIntent,
+                                                        shortcutId = null
+                                                    )
+                                                )
+                                                addedForApp++
+                                                staticCount++
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+                        event = parser.next()
                     }
-                    event = parser.next()
+                    parser.close()
                 }
-                parser.close()
             }
+        }
+
+        _shortcutsStatus.value = if (hasHostAccess) {
+            "All shortcuts active (${results.size} found)"
+        } else {
+            "Static only ($staticCount found); set default assistant"
         }
         return results.toTypedArray()
     }
@@ -599,6 +841,7 @@ object SearchEngine {
         includeShortcuts: Boolean,
         includeSettings: Boolean,
         includeContacts: Boolean,
+        searchPackageNames: Boolean,
         recentPackages: List<String>,
         launchCounts: Map<String, Int>,
         maxAppResults: Int = 5,
@@ -612,11 +855,14 @@ object SearchEngine {
         }
 
         val apps = cachedApps
-        val candidates: Array<SearchResultItem.AppItem> = when {
-            lastQuery.isNotEmpty() && q.startsWith(lastQuery) && lastAppCandidates != null && lastAppCandidates!!.isNotEmpty() ->
-                lastAppCandidates!!
-            else -> apps
-        }
+        // Only narrow incrementally when searchPackageNames is unchanged (safe against fuzzy/typo edits)
+        val canNarrow = lastQuery.isNotEmpty() &&
+            lastSearchPackageNames == searchPackageNames &&
+            q.startsWith(lastQuery) &&
+            lastAppCandidates != null &&
+            lastAppCandidates!!.isNotEmpty() &&
+            q.length < 4
+        val candidates: Array<SearchResultItem.AppItem> = if (canNarrow) lastAppCandidates!! else apps
 
         val appMatches = ArrayList<ScoredRef<SearchResultItem.AppItem>>(16)
         val matchedRawApps = ArrayList<SearchResultItem.AppItem>(16)
@@ -627,7 +873,14 @@ object SearchEngine {
                 for (idx in bucket) {
                     if (idx >= apps.size) continue
                     val app = apps[idx]
-                    val s = scoreFast(app.labelLower, app.words, app.initials, app.pkgLower, q)
+                    val s = scoreFast(
+                        app.labelLower,
+                        app.words,
+                        app.initials,
+                        if (searchPackageNames) app.pkgLower else "",
+                        q,
+                        allowFuzzy = false
+                    )
                     if (s > 0) {
                         val boost = usageBoost(app.packageName, recentPackages, launchCounts)
                         appMatches.add(ScoredRef(app, s + 24 + boost))
@@ -637,7 +890,14 @@ object SearchEngine {
             }
         } else {
             for (app in candidates) {
-                val s = scoreFast(app.labelLower, app.words, app.initials, app.pkgLower, q)
+                val s = scoreFast(
+                    app.labelLower,
+                    app.words,
+                    app.initials,
+                    if (searchPackageNames) app.pkgLower else "",
+                    q,
+                    allowFuzzy = q.length >= 4
+                )
                 if (s > 0) {
                     val boost = usageBoost(app.packageName, recentPackages, launchCounts)
                     appMatches.add(ScoredRef(app, s + 24 + boost))
@@ -647,7 +907,8 @@ object SearchEngine {
         }
 
         lastQuery = q
-        lastAppCandidates = if (q.length >= 2) matchedRawApps.toTypedArray() else null
+        lastSearchPackageNames = searchPackageNames
+        lastAppCandidates = if (q.length in 2..3) matchedRawApps.toTypedArray() else null
 
         // Apps strictly fill maxAppResults FIRST!
         if (appMatches.size > 1) appMatches.sortByDescending { it.score }
@@ -663,7 +924,14 @@ object SearchEngine {
         if (includeShortcuts && remainingSlots > 0 && cachedShortcuts.isNotEmpty()) {
             val scMatches = ArrayList<ScoredRef<SearchResultItem.ShortcutItem>>(6)
             for (sc in cachedShortcuts) {
-                val s = scoreFast(sc.labelLower, sc.words, sc.initials, sc.appLabelLower, q)
+                val s = scoreFast(
+                    sc.labelLower,
+                    sc.words,
+                    sc.initials,
+                    sc.appLabelLower,
+                    q,
+                    allowFuzzy = q.length >= 4
+                )
                 if (s > 0) scMatches.add(ScoredRef(sc, s + 8))
             }
             if (scMatches.size > 1) scMatches.sortByDescending { it.score }
@@ -677,7 +945,7 @@ object SearchEngine {
         val settingsList = if (includeSettings) {
             val stMatches = ArrayList<ScoredRef<SearchResultItem.SettingItem>>(4)
             for (st in phoneSettings) {
-                val s = scoreFast(st.titleLower, st.words, st.initials, st.keywords, q)
+                val s = scoreFast(st.titleLower, st.words, st.initials, st.keywords, q, allowFuzzy = false)
                 if (s > 0) stMatches.add(ScoredRef(st, s + 6))
             }
             if (stMatches.size > 1) stMatches.sortByDescending { it.score }
@@ -698,7 +966,7 @@ object SearchEngine {
                     val qDigits = q.filter { it.isDigit() }
                     if (qDigits.isNotEmpty() && c.phoneDigits.contains(qDigits)) 62 else 0
                 } else {
-                    scoreFast(c.nameLower, c.words, c.initials, c.phoneDigits, q)
+                    scoreFast(c.nameLower, c.words, c.initials, "", q, allowFuzzy = q.length >= 4)
                 }
                 if (s > 0) cMatches.add(ScoredRef(c, s + 2))
             }
@@ -731,7 +999,8 @@ object SearchEngine {
         words: Array<String>,
         initials: String,
         extraLower: String,
-        query: String
+        query: String,
+        allowFuzzy: Boolean = false
     ): Int {
         if (labelLower == query) return 130
         if (labelLower.startsWith(query)) return 108 - (labelLower.length - query.length).coerceAtMost(20)
@@ -740,8 +1009,45 @@ object SearchEngine {
         }
         if (query.length >= 2 && initials.startsWith(query)) return 80
         if (labelLower.contains(query)) return 70
-        if (query.length >= 2 && extraLower.contains(query)) return 38
+        if (allowFuzzy && query.length >= 4) {
+            // Subtle 1-character typo tolerance against full label or word prefix
+            if (isWithinOneEdit(labelLower, query)) return 46
+            for (w in words) {
+                if (w.length >= 4) {
+                    if (isWithinOneEdit(w.take(query.length.coerceAtMost(w.length)), query)) return 44
+                    if (w.length > query.length && isWithinOneEdit(w.take(query.length + 1), query)) return 44
+                }
+            }
+        }
+        if (query.length >= 2 && extraLower.isNotEmpty() && extraLower.contains(query)) return 36
         return 0
+    }
+
+    /**
+     * Ultra-fast zero-allocation check for edit distance <= 1 (1 insert, delete, or substitution).
+     */
+    private fun isWithinOneEdit(a: String, b: String): Boolean {
+        val lenA = a.length
+        val lenB = b.length
+        if (kotlin.math.abs(lenA - lenB) > 1) return false
+        var i = 0
+        var j = 0
+        var edits = 0
+        while (i < lenA && j < lenB) {
+            if (a[i] == b[j]) {
+                i++
+                j++
+            } else {
+                if (++edits > 1) return false
+                when {
+                    lenA > lenB -> i++
+                    lenB > lenA -> j++
+                    else -> { i++; j++ }
+                }
+            }
+        }
+        if (i < lenA || j < lenB) edits++
+        return edits <= 1
     }
 
     private fun splitTokens(lower: String): Array<String> =
@@ -805,10 +1111,13 @@ object SearchEngine {
         resources: android.content.res.Resources
     ): String? {
         val resId = parser.getAttributeResourceValue(ns, attr, 0)
+            .takeIf { it != 0 }
+            ?: parser.getAttributeResourceValue(null, attr, 0)
         if (resId != 0) {
             return runCatching { resources.getString(resId) }.getOrNull()
         }
-        return parser.getAttributeValue(ns, attr)?.takeIf { !it.startsWith("@") }
+        val raw = parser.getAttributeValue(ns, attr) ?: parser.getAttributeValue(null, attr)
+        return raw?.takeIf { !it.startsWith("@") }
     }
 
     private fun safeAppLabel(pm: PackageManager, pkg: String, fallback: String? = null): String =
@@ -819,11 +1128,28 @@ object SearchEngine {
 
     fun launchResult(context: Context, item: SearchResultItem): Boolean = when (item) {
         is SearchResultItem.AppItem -> AppDiscovery.launchPackageNormal(context, item.packageName)
-        is SearchResultItem.ShortcutItem -> runCatching {
-            item.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(item.intent)
-            true
-        }.getOrDefault(false)
+        is SearchResultItem.ShortcutItem -> {
+            val startedNatively = if (!item.shortcutId.isNullOrBlank()) {
+                runCatching {
+                    val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return@runCatching false
+                    launcherApps.startShortcut(item.packageName, item.shortcutId, null, null, Process.myUserHandle())
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+            if (startedNatively) {
+                true
+            } else {
+                item.intent?.let { intent ->
+                    runCatching {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                        true
+                    }.getOrDefault(false)
+                } ?: false
+            }
+        }
         is SearchResultItem.SettingItem -> runCatching {
             val intent = Intent(item.intentAction).apply {
                 if (item.usePackageUri) {

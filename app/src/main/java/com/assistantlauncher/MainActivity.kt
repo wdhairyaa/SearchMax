@@ -163,7 +163,7 @@ private fun SearchMaxShell(
                     snackbarHostState.showSnackbar("Imported font: $importedName")
                 }
             } else {
-                scope.launch { snackbarHostState.showSnackbar("Could not read font file — pick a valid .TTF or .OTF") }
+                scope.launch { snackbarHostState.showSnackbar("Invalid font file. Pick a .TTF or .OTF") }
             }
         }
     }
@@ -176,6 +176,9 @@ private fun SearchMaxShell(
                 hasOverlayPermission = SystemStatusHelper.hasOverlayPermission(context)
                 hasContactsPermission = SystemStatusHelper.hasContactsPermission(context)
                 hasUsageStatsPermission = SystemStatusHelper.hasUsageStatsPermission(context)
+                if (prefs.searchShortcuts) {
+                    SearchEngine.refreshShortcutsAsync(context)
+                }
                 if (prefs.edgeHandleEnabled && hasOverlayPermission) {
                     EdgeHandleService.sync(context, true)
                 }
@@ -337,9 +340,11 @@ private fun TabContent(
                         if (enabled) SearchEngine.refreshContactsAsync(context)
                     }
                 },
+                onSearchPackageNamesChange = { enabled -> scope.launch { repo.setSearchPackageNames(enabled) } },
                 onMaxAppResultsChange = { count -> scope.launch { repo.setMaxAppResults(count) } },
                 onMaxContactResultsChange = { count -> scope.launch { repo.setMaxContactResults(count) } },
                 onEnterToOpenChange = { enabled -> scope.launch { repo.setEnterToOpen(enabled) } },
+                onUpdateTools = { tools -> scope.launch { repo.setTools(tools) } },
                 onUpdateSearchActions = { actions -> scope.launch { repo.setSearchActions(actions) } },
                 onMessage = onMessage
             )
