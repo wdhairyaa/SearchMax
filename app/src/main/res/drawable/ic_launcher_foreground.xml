@@ -1,0 +1,123 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Scaled slightly smaller (0.82x) so it sits gracefully with generous breathing room on white -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+
+        <!-- 1. Soft cool-blue ambient halo tailored for white background -->
+        <path
+            android:pathData="M48,25A23,23 0,1 1,48 71A23,23 0,1 1,48 25Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="48"
+                    android:centerY="48"
+                    android:gradientRadius="25">
+                    <item android:color="#333B82FF" android:offset="0.0" />
+                    <item android:color="#143B82FF" android:offset="0.65" />
+                    <item android:color="#003B82FF" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 2. Thick rounded glowing handle (royal blue -> electric blue) -->
+        <path
+            android:pathData="M56.5,63.2L63.2,56.5L78.4,71.7A4.75,4.75 0,0 1,71.7 78.4Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="58"
+                    android:startY="58"
+                    android:endX="79"
+                    android:endY="79">
+                    <item android:color="#FF0E44CC" android:offset="0.0" />
+                    <item android:color="#FF1E66F5" android:offset="0.55" />
+                    <item android:color="#FF5EA5FF" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 3. Soft translucent back halo circle for signature Google Luminous depth overlap -->
+        <path
+            android:pathData="M49.5,29.5A20,20 0,1 1,49.5 69.5A20,20 0,1 1,49.5 29.5Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="30"
+                    android:startY="30"
+                    android:endX="68"
+                    android:endY="68">
+                    <item android:color="#881A56E8" android:offset="0.0" />
+                    <item android:color="#AA2979FF" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 4. Primary filled blue luminous lens -->
+        <path
+            android:pathData="M47.5,27.5A20,20 0,1 1,47.5 67.5A20,20 0,1 1,47.5 27.5Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="31"
+                    android:startY="28"
+                    android:endX="64"
+                    android:endY="67">
+                    <item android:color="#FF9CD1FF" android:offset="0.0" />
+                    <item android:color="#FF4791FF" android:offset="0.42" />
+                    <item android:color="#FF246BFD" android:offset="0.78" />
+                    <item android:color="#FF1247CC" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 5. Radiant lit-from-within bottom-right glow -->
+        <path
+            android:pathData="M47.5,27.5A20,20 0,1 1,47.5 67.5A20,20 0,1 1,47.5 27.5Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="56"
+                    android:centerY="57"
+                    android:gradientRadius="20">
+                    <item android:color="#CCBAE6FF" android:offset="0.0" />
+                    <item android:color="#5566B8FF" android:offset="0.5" />
+                    <item android:color="#00246BFD" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 6. Crisp frosted overlapping inner glass disc -->
+        <path
+            android:pathData="M47.5,35.5A12,12 0,1 1,47.5 59.5A12,12 0,1 1,47.5 35.5Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="37"
+                    android:startY="36"
+                    android:endX="58"
+                    android:endY="58">
+                    <item android:color="#CCFFFFFF" android:offset="0.0" />
+                    <item android:color="#779CD1FF" android:offset="0.58" />
+                    <item android:color="#2E3B82FF" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 7. Subtle crisp white specular glint arc -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#D9FFFFFF"
+            android:strokeWidth="1.9"
+            android:strokeLineCap="round"
+            android:pathData="M40.8,41.6A8.6,8.6 0,0 1,50.5 39.2" />
+    </group>
+</vector>

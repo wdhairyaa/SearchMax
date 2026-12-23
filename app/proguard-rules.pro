@@ -1,0 +1,9 @@
+-keep class com.assistantlauncher.SearchMaxApp { *; }
+-keep class com.assistantlauncher.MainActivity { *; }
+-keep class com.assistantlauncher.SearchEntryActivity { *; }
+-keep class com.assistantlauncher.AssistantPopupActivity { *; }
+-keep class com.assistantlauncher.service.** { *; }
+-keep class com.assistantlauncher.widget.** { *; }
+-keep class com.assistantlauncher.data.** { *; }
+-keep class com.assistantlauncher.assistant.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

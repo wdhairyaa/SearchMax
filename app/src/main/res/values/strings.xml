@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SearchMax</string>
+    <string name="tile_label">SearchMax</string>
+    <string name="shortcut_short_label">SearchMax</string>
+    <string name="shortcut_long_label">Open SearchMax popup</string>
+    <string name="settings_shortcut_short">Settings</string>
+    <string name="settings_shortcut_long">Open SearchMax settings</string>
+    <string name="widget_description">Resizable 2×1 to 5×1 quick search bar</string>
+    <string name="edge_notification_channel">Floating edge handle</string>
+    <string name="edge_notification_title">SearchMax edge handle is active</string>
+    <string name="edge_notification_text">Tap to open SearchMax settings</string>
+</resources>
