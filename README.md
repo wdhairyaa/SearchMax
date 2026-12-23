@@ -10,25 +10,79 @@ A fast, offline, zero-bloat Android search popup styled with Material 3 Expressi
 
 ## Screenshots
 
+### Search Popup (Dark and Light Mode)
+
 <table>
   <tr>
     <td align="center">
-      <img src="screenshots/search_popup_expanded.jpg" alt="SearchMax expanded popup" width="240" /><br />
-      <sub>Search popup with quick actions, tool card, and results</sub>
+      <img src="screenshots/popup_search_dark.jpg" alt="SearchMax search popup in dark mode" width="230" /><br />
+      <sub>Search results (Dark)</sub>
     </td>
     <td align="center">
-      <img src="screenshots/search_popup_keyboard.jpg" alt="SearchMax popup above keyboard" width="240" /><br />
-      <sub>Floating popup over the home screen with keyboard open</sub>
+      <img src="screenshots/popup_search_light.jpg" alt="SearchMax search popup in light mode" width="230" /><br />
+      <sub>Search results (Light)</sub>
+    </td>
+    <td align="center">
+      <img src="screenshots/tool_calculator.jpg" alt="SearchMax floating calculator tool" width="230" /><br />
+      <sub>Floating Calculator tool</sub>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <img src="screenshots/search_bar_empty.jpg" alt="SearchMax compact empty search bar" width="380" /><br />
-  <sub>Compact empty search bar with symmetric rounded padding</sub>
-</p>
+<table>
+  <tr>
+    <td align="center">
+      <img src="screenshots/popup_empty_dark.jpg" alt="SearchMax empty search popup in dark mode" width="230" /><br />
+      <sub>Blank state (Dark)</sub>
+    </td>
+    <td align="center">
+      <img src="screenshots/popup_empty_light.jpg" alt="SearchMax empty search popup in light mode" width="230" /><br />
+      <sub>Blank state (Light)</sub>
+    </td>
+  </tr>
+</table>
 
-<sub>Note: Personal contact info in the popup preview screenshots has been redacted. The expanded and keyboard screenshots were taken on an earlier preview build; v1.0 adds full keyboard-aware height, bundled category ordering, #1 match highlight, WhatsApp quick actions, and the white-backed blue Luminous icon.</sub>
+### Search Tab
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_search_scope.jpg" alt="Offline search scope settings" width="250" /><br />
+      <sub>Offline Search Scope</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_search_limits.jpg" alt="Result limits and Enter behavior" width="250" /><br />
+      <sub>Results & Behavior</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_search_empty_state.jpg" alt="Empty state modes" width="250" /><br />
+      <sub>Empty State</sub>
+    </td>
+  </tr>
+</table>
+
+### Settings Tab
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_settings_triggers.jpg" alt="Status checks and trigger shortcuts" width="196" /><br />
+      <sub>Status & Triggers</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_settings_edge_handle.jpg" alt="Floating edge handle settings" width="196" /><br />
+      <sub>Floating Edge Handle</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_settings_appearance.jpg" alt="Popup blur, dim, landscape side, and haptics" width="196" /><br />
+      <sub>Popup Appearance</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="screenshots/tab_settings_theme.jpg" alt="Colors, static palette, and AMOLED theme" width="196" /><br />
+      <sub>Colors & Theme</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
