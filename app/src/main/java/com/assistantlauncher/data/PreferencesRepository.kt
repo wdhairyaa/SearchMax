@@ -109,6 +109,8 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_STATIC_COLORS = booleanPreferencesKey("use_static_colors")
         val STATIC_PALETTE = stringPreferencesKey("static_palette")
+        val CUSTOM_COLOR_HUE = androidx.datastore.preferences.core.floatPreferencesKey("custom_color_hue")
+        val MONOCHROMATIC_THEME = booleanPreferencesKey("monochromatic_theme")
         val AMOLED_THEME = booleanPreferencesKey("amoled_theme")
     }
 
@@ -158,6 +160,8 @@ class PreferencesRepository(private val context: Context) {
             staticPalette = runCatching {
                 StaticPalette.valueOf(prefs[Keys.STATIC_PALETTE] ?: StaticPalette.SKY.name)
             }.getOrDefault(StaticPalette.SKY),
+            customColorHue = (prefs[Keys.CUSTOM_COLOR_HUE] ?: 220f).coerceIn(0f, 360f),
+            monochromaticTheme = prefs[Keys.MONOCHROMATIC_THEME] ?: false,
             amoledTheme = prefs[Keys.AMOLED_THEME] ?: false
         ).also { cachedSnapshot = it }
     }
@@ -306,6 +310,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setStaticPalette(palette: StaticPalette) {
         context.dataStore.edit { it[Keys.STATIC_PALETTE] = palette.name }
+    }
+
+    suspend fun setCustomColorHue(hue: Float) {
+        context.dataStore.edit { it[Keys.CUSTOM_COLOR_HUE] = hue.coerceIn(0f, 360f) }
+    }
+
+    suspend fun setMonochromaticTheme(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.MONOCHROMATIC_THEME] = enabled }
     }
 
     suspend fun setAmoledTheme(enabled: Boolean) {

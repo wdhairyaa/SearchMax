@@ -46,102 +46,102 @@ fun buildExpressiveTypeScale(pack: FontFamilyPack): ExpressiveTypeScale = Expres
     pack = pack,
     welcomeDisplay = TextStyle(
         fontFamily = pack.display,
-        fontWeight = FontWeight(720),
+        fontWeight = FontWeight(600),
         fontSize = 32.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.7).sp
+        letterSpacing = (-0.5).sp
     ),
     screenTitle = TextStyle(
         fontFamily = pack.display,
-        fontWeight = FontWeight(680),
+        fontWeight = FontWeight(600),
         fontSize = 30.sp,
         lineHeight = 36.sp,
-        letterSpacing = (-0.5).sp
+        letterSpacing = (-0.4).sp
     ),
     popupHeader = TextStyle(
         fontFamily = pack.title,
-        fontWeight = FontWeight(640),
+        fontWeight = FontWeight(540),
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.25).sp
+        letterSpacing = (-0.15).sp
     ),
     rowTitle = TextStyle(
+        fontFamily = pack.title,
+        fontWeight = FontWeight(500),
+        fontSize = 16.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.05).sp
+    ),
+    rowTitlePressed = TextStyle(
         fontFamily = pack.title,
         fontWeight = FontWeight(620),
         fontSize = 16.sp,
         lineHeight = 21.sp,
         letterSpacing = (-0.1).sp
     ),
-    rowTitlePressed = TextStyle(
-        fontFamily = pack.title,
-        fontWeight = FontWeight(740),
-        fontSize = 16.sp,
-        lineHeight = 21.sp,
-        letterSpacing = (-0.15).sp
-    ),
     searchEntryTitle = TextStyle(
         fontFamily = pack.searchEntry,
-        fontWeight = FontWeight(610),
+        fontWeight = FontWeight(400),
         fontSize = 16.sp,
         lineHeight = 21.sp,
-        letterSpacing = (-0.05).sp
+        letterSpacing = 0.sp
     ),
     searchEntryTitleCompact = TextStyle(
         fontFamily = pack.searchEntry,
-        fontWeight = FontWeight(600),
+        fontWeight = FontWeight(400),
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.03).sp
+        letterSpacing = 0.sp
     ),
     cardTitle = TextStyle(
         fontFamily = pack.title,
-        fontWeight = FontWeight(620),
+        fontWeight = FontWeight(500),
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.08).sp
+        letterSpacing = (-0.04).sp
     ),
     modeChip = TextStyle(
-        fontFamily = pack.label,
-        fontWeight = FontWeight(640),
+        fontFamily = pack.body,
+        fontWeight = FontWeight(400),
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.15.sp
+        letterSpacing = 0.1.sp
     ),
     sectionLabel = TextStyle(
         fontFamily = pack.label,
-        fontWeight = FontWeight(660),
+        fontWeight = FontWeight(540),
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.35.sp
     ),
     body = TextStyle(
         fontFamily = pack.body,
-        fontWeight = FontWeight(430),
+        fontWeight = FontWeight(400),
         fontSize = 13.sp,
         lineHeight = 18.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = pack.body,
-        fontWeight = FontWeight(430),
+        fontWeight = FontWeight(400),
         fontSize = 15.sp,
         lineHeight = 22.sp
     ),
     cta = TextStyle(
         fontFamily = pack.label,
-        fontWeight = FontWeight(660),
+        fontWeight = FontWeight(540),
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.1.sp
     ),
     navLabel = TextStyle(
         fontFamily = pack.label,
-        fontWeight = FontWeight(560),
+        fontWeight = FontWeight(500),
         fontSize = 12.sp,
         lineHeight = 16.sp
     ),
     navLabelActive = TextStyle(
         fontFamily = pack.label,
-        fontWeight = FontWeight(680),
+        fontWeight = FontWeight(600),
         fontSize = 12.sp,
         lineHeight = 16.sp
     )

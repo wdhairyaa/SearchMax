@@ -5,10 +5,19 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -50,22 +59,25 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.assistantlauncher.assistant.AssistantStatus
 import com.assistantlauncher.assistant.SearchEngine
 import com.assistantlauncher.assistant.SystemStatusHelper
+import com.assistantlauncher.data.AppFont
 import com.assistantlauncher.data.AppPreferences
 import com.assistantlauncher.data.PreferencesRepository
 import com.assistantlauncher.service.EdgeHandleService
-import com.assistantlauncher.ui.screens.SearchSettingsScreen
-import com.assistantlauncher.ui.screens.TriggersScreen
+import com.assistantlauncher.ui.screens.CustomisationPage
+import com.assistantlauncher.ui.screens.FloatingSidebarPage
+import com.assistantlauncher.ui.screens.OtherTriggersPage
+import com.assistantlauncher.ui.screens.QuickSearchPage
+import com.assistantlauncher.ui.screens.SearchPopupBehaviourPage
+import com.assistantlauncher.ui.screens.SearchScopePage
+import com.assistantlauncher.ui.screens.SearchTabHome
+import com.assistantlauncher.ui.screens.SetAsAssistantPage
+import com.assistantlauncher.ui.screens.ToolsPage
+import com.assistantlauncher.ui.screens.TriggersTabHome
+import com.assistantlauncher.ui.screens.V2Route
 import com.assistantlauncher.ui.screens.WelcomeScreen
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import com.assistantlauncher.ui.theme.AssistantLauncherTheme
 import com.assistantlauncher.ui.theme.ExpressiveType
+import com.assistantlauncher.ui.theme.FontManager
 import com.assistantlauncher.ui.theme.RefreshRateHelper
 import kotlinx.coroutines.launch
 
@@ -131,8 +143,12 @@ private fun SearchMaxShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    // Default to Triggers & Look (index 1) first after Welcome so users wire up triggers right away
-    var selectedTab by rememberSaveable { mutableIntStateOf(1) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var currentRoute by rememberSaveable { mutableStateOf(V2Route.HOME) }
+
+    BackHandler(enabled = currentRoute != V2Route.HOME) {
+        currentRoute = V2Route.HOME
+    }
 
     var assistantStatus by remember { mutableStateOf(SystemStatusHelper.getAssistantStatus(context)) }
     var isBatteryUnrestricted by remember { mutableStateOf(SystemStatusHelper.isBatteryUnrestricted(context)) }
@@ -156,7 +172,7 @@ private fun SearchMaxShell(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val importedName = com.assistantlauncher.ui.theme.FontManager.importCustomFont(context, uri)
+            val importedName = FontManager.importCustomFont(context, uri)
             if (importedName != null) {
                 scope.launch {
                     repo.setCustomFont(importedName, selectNow = true)
@@ -194,7 +210,7 @@ private fun SearchMaxShell(
 
     val tabs = listOf(
         Triple(0, "Search", Icons.Rounded.Search),
-        Triple(1, "Settings", Icons.Rounded.Tune)
+        Triple(1, "Triggers", Icons.Rounded.TouchApp)
     )
 
     Scaffold(
@@ -212,7 +228,10 @@ private fun SearchMaxShell(
                         val active = selectedTab == idx
                         NavigationBarItem(
                             selected = active,
-                            onClick = { selectedTab = idx },
+                            onClick = {
+                                selectedTab = idx
+                                currentRoute = V2Route.HOME
+                            },
                             icon = { Icon(icon, contentDescription = label) },
                             label = {
                                 Text(
@@ -244,7 +263,10 @@ private fun SearchMaxShell(
                         val active = selectedTab == idx
                         NavigationRailItem(
                             selected = active,
-                            onClick = { selectedTab = idx },
+                            onClick = {
+                                selectedTab = idx
+                                currentRoute = V2Route.HOME
+                            },
                             icon = { Icon(icon, contentDescription = label) },
                             label = {
                                 Text(
@@ -257,8 +279,9 @@ private fun SearchMaxShell(
                     }
                     Spacer(modifier = Modifier.weight(1f))
                 }
-                TabContent(
+                V2NavHost(
                     selectedTab = selectedTab,
+                    currentRoute = currentRoute,
                     prefs = prefs,
                     repo = repo,
                     assistantStatus = assistantStatus,
@@ -267,6 +290,8 @@ private fun SearchMaxShell(
                     hasContactsPermission = hasContactsPermission,
                     hasUsageStatsPermission = hasUsageStatsPermission,
                     contentPadding = contentPadding,
+                    onNavigate = { currentRoute = it },
+                    onBack = { currentRoute = V2Route.HOME },
                     onLaunchPopup = onLaunchPopup,
                     onRequestContacts = { contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS) },
                     onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
@@ -274,8 +299,9 @@ private fun SearchMaxShell(
                 )
             }
         } else {
-            TabContent(
+            V2NavHost(
                 selectedTab = selectedTab,
+                currentRoute = currentRoute,
                 prefs = prefs,
                 repo = repo,
                 assistantStatus = assistantStatus,
@@ -284,6 +310,8 @@ private fun SearchMaxShell(
                 hasContactsPermission = hasContactsPermission,
                 hasUsageStatsPermission = hasUsageStatsPermission,
                 contentPadding = contentPadding,
+                onNavigate = { currentRoute = it },
+                onBack = { currentRoute = V2Route.HOME },
                 onLaunchPopup = onLaunchPopup,
                 onRequestContacts = { contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS) },
                 onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
@@ -294,8 +322,9 @@ private fun SearchMaxShell(
 }
 
 @Composable
-private fun TabContent(
+private fun V2NavHost(
     selectedTab: Int,
+    currentRoute: V2Route,
     prefs: AppPreferences,
     repo: PreferencesRepository,
     assistantStatus: AssistantStatus,
@@ -304,6 +333,8 @@ private fun TabContent(
     hasContactsPermission: Boolean,
     hasUsageStatsPermission: Boolean,
     contentPadding: PaddingValues,
+    onNavigate: (V2Route) -> Unit,
+    onBack: () -> Unit,
     onLaunchPopup: () -> Unit,
     onRequestContacts: () -> Unit,
     onImportCustomFont: () -> Unit,
@@ -313,20 +344,44 @@ private fun TabContent(
     val scope = rememberCoroutineScope()
 
     AnimatedContent(
-        targetState = selectedTab,
+        targetState = selectedTab to currentRoute,
         transitionSpec = {
-            fadeIn(tween(170)) togetherWith fadeOut(tween(110))
+            val enteringSub = initialState.second == V2Route.HOME && targetState.second != V2Route.HOME
+            val exitingSub = initialState.second != V2Route.HOME && targetState.second == V2Route.HOME
+            when {
+                enteringSub -> (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(180)) { -it / 8 } + fadeOut(tween(130)))
+                exitingSub -> (slideInHorizontally(tween(220)) { -it / 8 } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(180)) { it / 5 } + fadeOut(tween(130)))
+                else -> fadeIn(tween(170)) togetherWith fadeOut(tween(110))
+            }
         },
-        label = "mainTabTransition"
-    ) { tab ->
-        if (tab == 0) {
-            SearchSettingsScreen(
+        label = "v2NavTransition"
+    ) { (tab, route) ->
+        when (route) {
+            V2Route.HOME -> {
+                if (tab == 0) {
+                    SearchTabHome(
+                        contentPadding = contentPadding,
+                        onPreviewPopup = onLaunchPopup,
+                        onNavigate = onNavigate
+                    )
+                } else {
+                    TriggersTabHome(
+                        prefs = prefs,
+                        assistantStatus = assistantStatus,
+                        hasOverlayPermission = hasOverlayPermission,
+                        contentPadding = contentPadding,
+                        onNavigate = onNavigate
+                    )
+                }
+            }
+
+            V2Route.SEARCH_SCOPE -> SearchScopePage(
                 prefs = prefs,
                 hasContactsPermission = hasContactsPermission,
-                hasUsageStatsPermission = hasUsageStatsPermission,
                 contentPadding = contentPadding,
-                onPreviewPopup = onLaunchPopup,
-                onEmptyStateModeChange = { mode -> scope.launch { repo.setEmptyStateMode(mode) } },
+                onBack = onBack,
                 onSearchShortcutsChange = { enabled ->
                     scope.launch { repo.setSearchShortcuts(enabled) }
                     if (enabled) SearchEngine.warmCacheAsync(context, includeShortcuts = true, includeContacts = prefs.searchContacts)
@@ -342,22 +397,74 @@ private fun TabContent(
                 },
                 onSearchPackageNamesChange = { enabled -> scope.launch { repo.setSearchPackageNames(enabled) } },
                 onMaxAppResultsChange = { count -> scope.launch { repo.setMaxAppResults(count) } },
-                onMaxContactResultsChange = { count -> scope.launch { repo.setMaxContactResults(count) } },
+                onMaxContactResultsChange = { count -> scope.launch { repo.setMaxContactResults(count) } }
+            )
+
+            V2Route.SEARCH_POPUP_BEHAVIOUR -> SearchPopupBehaviourPage(
+                prefs = prefs,
+                hasUsageStatsPermission = hasUsageStatsPermission,
+                contentPadding = contentPadding,
+                onBack = onBack,
+                onEmptyStateModeChange = { mode -> scope.launch { repo.setEmptyStateMode(mode) } },
                 onEnterToOpenChange = { enabled -> scope.launch { repo.setEnterToOpen(enabled) } },
-                onUpdateTools = { tools -> scope.launch { repo.setTools(tools) } },
-                onUpdateSearchActions = { actions -> scope.launch { repo.setSearchActions(actions) } },
+                onLandscapeSideChange = { side -> scope.launch { repo.setLandscapeSide(side) } },
+                onBlurChange = { dp -> scope.launch { repo.setBlurRadius(dp) } },
+                onDimChange = { pct -> scope.launch { repo.setDimPercent(pct) } },
+                onHapticsChange = { enabled -> scope.launch { repo.setHapticsEnabled(enabled) } },
                 onMessage = onMessage
             )
-        } else {
-            TriggersScreen(
+
+            V2Route.QUICK_SEARCH -> QuickSearchPage(
+                prefs = prefs,
+                contentPadding = contentPadding,
+                onBack = onBack,
+                onUpdateSearchActions = { actions -> scope.launch { repo.setSearchActions(actions) } }
+            )
+
+            V2Route.TOOLS -> ToolsPage(
+                prefs = prefs,
+                contentPadding = contentPadding,
+                onBack = onBack,
+                onUpdateTools = { tools -> scope.launch { repo.setTools(tools) } }
+            )
+
+            V2Route.CUSTOMISATION -> CustomisationPage(
+                prefs = prefs,
+                contentPadding = contentPadding,
+                onBack = onBack,
+                onThemeModeChange = { mode -> scope.launch { repo.setThemeMode(mode) } },
+                onUseCustomColorChange = { enabled -> scope.launch { repo.setUseStaticColors(enabled) } },
+                onCustomColorHueChange = { hue -> scope.launch { repo.setCustomColorHue(hue) } },
+                onMonochromeChange = { enabled -> scope.launch { repo.setMonochromaticTheme(enabled) } },
+                onAmoledChange = { enabled -> scope.launch { repo.setAmoledTheme(enabled) } },
+                onAppFontChange = { font -> scope.launch { repo.setAppFont(font) } },
+                onImportCustomFont = onImportCustomFont,
+                onClearCustomFont = {
+                    FontManager.clearCustomFont(context)
+                    scope.launch {
+                        repo.setCustomFont("", selectNow = false)
+                        if (prefs.appFont == AppFont.CUSTOM) {
+                            repo.setAppFont(AppFont.GOOGLE_SANS_FLEX)
+                        }
+                        onMessage("Removed custom font")
+                    }
+                }
+            )
+
+            V2Route.SET_AS_ASSISTANT -> SetAsAssistantPage(
                 prefs = prefs,
                 assistantStatus = assistantStatus,
                 isBatteryUnrestricted = isBatteryUnrestricted,
+                contentPadding = contentPadding,
+                onBack = onBack,
+                onMessage = onMessage
+            )
+
+            V2Route.FLOATING_SIDEBAR -> FloatingSidebarPage(
+                prefs = prefs,
                 hasOverlayPermission = hasOverlayPermission,
                 contentPadding = contentPadding,
-                onPreviewPopup = onLaunchPopup,
-                onMessage = onMessage,
-                onDirectToSearchChange = { enabled -> scope.launch { repo.setDirectToSearchIcon(enabled) } },
+                onBack = onBack,
                 onEdgeEnabledChange = { enabled ->
                     scope.launch {
                         repo.updateEdgeHandleConfig(enabled = enabled)
@@ -412,29 +519,17 @@ private fun TabContent(
                         EdgeHandleService.sync(context, prefs.edgeHandleEnabled)
                     }
                 },
-                onAppFontChange = { font ->
-                    scope.launch { repo.setAppFont(font) }
-                },
-                onImportCustomFont = onImportCustomFont,
-                onClearCustomFont = {
-                    com.assistantlauncher.ui.theme.FontManager.clearCustomFont(context)
-                    scope.launch {
-                        repo.setCustomFont("", selectNow = false)
-                        if (prefs.appFont == com.assistantlauncher.data.AppFont.CUSTOM) {
-                            repo.setAppFont(com.assistantlauncher.data.AppFont.GOOGLE_SANS_FLEX)
-                        }
-                        onMessage("Removed custom font")
-                    }
-                },
-                onLandscapeSideChange = { side -> scope.launch { repo.setLandscapeSide(side) } },
-                onBlurChange = { dp -> scope.launch { repo.setBlurRadius(dp) } },
-                onDimChange = { pct -> scope.launch { repo.setDimPercent(pct) } },
-                onHapticsChange = { enabled -> scope.launch { repo.setHapticsEnabled(enabled) } },
-                onThemeModeChange = { mode -> scope.launch { repo.setThemeMode(mode) } },
-                onUseStaticColorsChange = { enabled -> scope.launch { repo.setUseStaticColors(enabled) } },
-                onStaticPaletteChange = { palette -> scope.launch { repo.setStaticPalette(palette) } },
-                onAmoledChange = { enabled -> scope.launch { repo.setAmoledTheme(enabled) } }
+                onMessage = onMessage
+            )
+
+            V2Route.OTHER_TRIGGERS -> OtherTriggersPage(
+                prefs = prefs,
+                contentPadding = contentPadding,
+                onBack = onBack,
+                onDirectToSearchChange = { enabled -> scope.launch { repo.setDirectToSearchIcon(enabled) } },
+                onMessage = onMessage
             )
         }
     }
 }
+

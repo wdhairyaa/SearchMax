@@ -12,8 +12,8 @@ android {
         applicationId = "com.searchmax"
         minSdk = 33
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.1"
+        versionCode = 11
+        versionName = "2.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -64,7 +64,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // Jetpack Compose + Stable Material 3 Expressive (1.4.0)
+    // Jetpack Compose + Stable Material 3 (1.4.0) + Official Graphics Shapes (M3 Expressive)
     implementation("androidx.compose.ui:ui:1.8.2")
     implementation("androidx.compose.ui:ui-graphics:1.8.2")
     implementation("androidx.compose.ui:ui-text:1.8.2")
@@ -73,6 +73,7 @@ dependencies {
     implementation("androidx.compose.animation:animation:1.8.2")
     implementation("androidx.compose.material3:material3:1.4.0")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    implementation("androidx.graphics:graphics-shapes:1.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling:1.8.2")
 }

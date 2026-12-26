@@ -2,7 +2,7 @@
 
 A fast, offline, zero-bloat Android search popup styled with Material 3 Expressive design and variable typography.
 
-[![Version](https://img.shields.io/badge/version-1.1-3B82FF?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
+[![Version](https://img.shields.io/badge/version-2.0-3B82FF?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
 [![Android](https://img.shields.io/badge/Android-13%2B-34A853?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
 [![Offline](https://img.shields.io/badge/Internet_Permission-None-1E66F5?style=flat-square)](#privacy)
 
@@ -97,13 +97,22 @@ A fast, offline, zero-bloat Android search popup styled with Material 3 Expressi
 - **Pre-rasterized icon cache:** App icons are bounded and cached ahead of time as bitmaps so rows paint cleanly without stuttering.
 - **In-memory Contacts:** When enabled, contacts load once into RAM and stay updated via a `ContentObserver`, keeping keystrokes instant.
 
+### What's New in v2.0: Massive UX Overhaul
+- **2-tab, 8 sub-page navigation:** Cleanly split into **Search** (`Search Scope`, `Search Popup Behaviour`, `Quick Search`, `Tools`, `Customisation`) and **Triggers** (`Set as Assistant`, `Floating Sidebar`, `Other Triggers`) with smooth slide and fade transitions.
+- **Test SearchMax card & header:** Simplified app header showing **SearchMax** and **Version 2.0**, with **Test SearchMax** moved to the top of the Search tab featuring a slowly spinning expressive badge shape.
+- **Official Material 3 Expressive shapes:** Page and settings icons use `RoundedPolygon` shapes powered by `androidx.graphics:graphics-shapes`.
+- **Inline result limits:** `App + shortcuts results` sits directly under **Apps**, and `Contacts results` stays collapsed beneath **Contacts** until Contacts search is enabled.
+- **Minimal device mockups:** Animated how-to guide for **Set as Assistant** and a live preview for **Floating Sidebar** synced directly to your sliders.
+- **Custom color hue slider & Monochromatic theme:** Replaced the 6 fixed static palettes with a continuous 0 to 360 degree hue slider plus a neutral grayscale Material 3 theme toggle.
+- **Expressive variable typography hierarchy:** SemiBold (600) semi-expanded header, Medium (500) normal page and setting titles, and Regular (400) semi-condensed descriptions and popup search entries (on Google Sans Flex and Roboto).
+
 ### Triggers
 - **Default Digital Assistant:** Long-press the power button or swipe diagonally from a bottom corner (also unlocks live app shortcut launching).
 - **Quick Settings Tile:** Uses Android 14+ `PendingIntent` launching so the shade collapses cleanly into the popup.
 - **Resizable Home Screen Widget (2x1 to 5x1):** Material You pill search bar that launches the translucent floating popup.
-- **Home Screen Shortcut:** Pin a one-tap icon directly from Settings.
-- **Direct-to-Search App Icon (optional, off by default):** Let tapping SearchMax (or assigning it to Quick Tap / side-button double-press) open the popup right away.
-- **Floating Edge Handle (optional):** Summon SearchMax from any app with sliders for **vertical position**, **handle size**, **handle thickness**, **opacity**, and **edge margin** (0 px sits completely flush against the bezel). Includes **AMOLED burn-in protection** that fades the handle invisible after 2, 3, or 5 minutes while keeping its invisible touch zone active.
+- **Home Screen Shortcut:** Pin a one-tap icon directly from Triggers.
+- **Open search via app icon (optional, off by default):** Let tapping SearchMax (or assigning it to Quick Tap / side-button double-press) open the popup right away.
+- **Floating Sidebar (optional):** Summon SearchMax from any app with a live preview mockup and sliders for **vertical position**, **handle size**, **handle thickness**, **opacity**, and **edge margin** (0 px sits completely flush against the bezel). Includes **AMOLED burn-in protection** that fades the handle invisible after 2, 3, or 5 minutes while keeping its invisible touch zone active.
 
 ### Bundled Results and Tools
 When typing, results appear cleanly above the pinned bottom search bar from top to bottom:
@@ -119,7 +128,8 @@ Also includes:
 - **120Hz / 90Hz / 60Hz support** with gentle, bottom-anchored spring animations so only the top edge of the popup resizes as results change.
 
 ### Customization and Fonts
-- **Wallpaper dynamic colors** (Material You) or **6 static palettes** (Pixel Sky, Eucalyptus, Terracotta, Soft Iris, Amber, Soft Rose).
+- **Wallpaper dynamic colors** (Material You) or **Use custom color** with a continuous full-spectrum hue slider (0 to 360 degrees).
+- **Monochromatic theme** toggle for a clean neutral grayscale Material 3 palette.
 - **AMOLED pure-black mode** for both the app and floating popup.
 - Live **blur** and **dim** sliders, plus **landscape left/right** sheet placement.
 - **11 built-in variable fonts** with varying weights: Google Sans Flex (default), Roboto, Geist, Inter, Montserrat, Plus Jakarta Sans, DM Sans, Nunito, Space Grotesk, JetBrains Mono, and Source Serif 4.
@@ -134,17 +144,17 @@ SearchMax requests **zero `INTERNET` permission** and runs fully offline. Web an
 Optional permissions are only used for the specific features you turn on:
 - `READ_CONTACTS` (optional, runtime): Only requested if you enable Contacts search. Contacts stay strictly in local memory.
 - `PACKAGE_USAGE_STATS` (optional): Only used if you choose Most Used apps and want system-wide rankings instead of SearchMax launch counts.
-- `SYSTEM_ALERT_WINDOW` and `FOREGROUND_SERVICE_SPECIAL_USE` (optional): Only used when the Floating Edge Handle is turned on.
+- `SYSTEM_ALERT_WINDOW` and `FOREGROUND_SERVICE_SPECIAL_USE` (optional): Only used when the Floating Sidebar is turned on.
 - `QUERY_ALL_PACKAGES`: Required for full offline app and static shortcut discovery (direct install / sideload).
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: Lets the Battery optimization card open Android's prompt directly.
 
-*Note on app shortcuts:* Android restricts live/dynamic app shortcuts to the default home launcher, so SearchMax indexes built-in static shortcuts from app manifests on a best-effort basis and only shows entries Android allows other apps to launch.
+*Note on app shortcuts:* Setting SearchMax as the default digital assistant unlocks full live and static app shortcut indexing and launching. Without that role, Android limits shortcut access to static manifest entries that other apps are allowed to launch.
 
 ---
 
 ## Installation
 
-1. Download **`SearchMax-1.0-release.apk`** (6.6 MB, R8-optimized) from the [Releases page](https://github.com/wdhairyaa/SearchMax/releases/latest).
+1. Download **`SearchMax-2.0-release.apk`** (6.7 MB, R8-optimized) from the [Releases page](https://github.com/wdhairyaa/SearchMax/releases/latest).
 2. Install it on your Android 13+ (API 33+) device.
 3. Open **SearchMax**, complete the short welcome screen, and configure your preferred triggers, search scope, fonts, and appearance.
 

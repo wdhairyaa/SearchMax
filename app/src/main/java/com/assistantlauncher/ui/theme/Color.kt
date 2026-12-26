@@ -347,3 +347,150 @@ fun ColorScheme.toAmoled(): ColorScheme = copy(
     surfaceContainerHighest = surfaceContainerHighest,
     surfaceVariant = lerp(Color.Black, surfaceVariant, 0.88f)
 )
+
+/**
+ * Generates a harmonious Material 3 Expressive tonal ColorScheme from any hue (0..360).
+ */
+fun customColorScheme(rawHue: Float, darkTheme: Boolean): ColorScheme {
+    val h = ((rawHue % 360f) + 360f) % 360f
+    val hTertiary = (h + 52f) % 360f
+    return if (darkTheme) {
+        darkColorScheme(
+            primary = hslColor(h, 0.78f, 0.78f),
+            onPrimary = hslColor(h, 0.70f, 0.16f),
+            primaryContainer = hslColor(h, 0.56f, 0.28f),
+            onPrimaryContainer = hslColor(h, 0.85f, 0.90f),
+            secondary = hslColor(h, 0.28f, 0.78f),
+            onSecondary = hslColor(h, 0.26f, 0.19f),
+            secondaryContainer = hslColor(h, 0.24f, 0.27f),
+            onSecondaryContainer = hslColor(h, 0.38f, 0.90f),
+            tertiary = hslColor(hTertiary, 0.50f, 0.78f),
+            onTertiary = hslColor(hTertiary, 0.45f, 0.19f),
+            tertiaryContainer = hslColor(hTertiary, 0.36f, 0.29f),
+            onTertiaryContainer = hslColor(hTertiary, 0.65f, 0.91f),
+            background = hslColor(h, 0.14f, 0.08f),
+            onBackground = hslColor(h, 0.12f, 0.91f),
+            surface = hslColor(h, 0.14f, 0.08f),
+            onSurface = hslColor(h, 0.12f, 0.91f),
+            surfaceVariant = hslColor(h, 0.12f, 0.28f),
+            onSurfaceVariant = hslColor(h, 0.12f, 0.75f),
+            surfaceContainerLowest = hslColor(h, 0.14f, 0.05f),
+            surfaceContainerLow = hslColor(h, 0.14f, 0.12f),
+            surfaceContainer = hslColor(h, 0.14f, 0.15f),
+            surfaceContainerHigh = hslColor(h, 0.14f, 0.19f),
+            surfaceContainerHighest = hslColor(h, 0.14f, 0.23f),
+            outline = hslColor(h, 0.10f, 0.55f),
+            outlineVariant = hslColor(h, 0.12f, 0.28f)
+        )
+    } else {
+        lightColorScheme(
+            primary = hslColor(h, 0.62f, 0.36f),
+            onPrimary = Color.White,
+            primaryContainer = hslColor(h, 0.80f, 0.89f),
+            onPrimaryContainer = hslColor(h, 0.72f, 0.14f),
+            secondary = hslColor(h, 0.20f, 0.38f),
+            onSecondary = Color.White,
+            secondaryContainer = hslColor(h, 0.34f, 0.90f),
+            onSecondaryContainer = hslColor(h, 0.30f, 0.16f),
+            tertiary = hslColor(hTertiary, 0.38f, 0.36f),
+            onTertiary = Color.White,
+            tertiaryContainer = hslColor(hTertiary, 0.62f, 0.90f),
+            onTertiaryContainer = hslColor(hTertiary, 0.50f, 0.15f),
+            background = hslColor(h, 0.25f, 0.97f),
+            onBackground = hslColor(h, 0.14f, 0.12f),
+            surface = hslColor(h, 0.25f, 0.97f),
+            onSurface = hslColor(h, 0.14f, 0.12f),
+            surfaceVariant = hslColor(h, 0.18f, 0.90f),
+            onSurfaceVariant = hslColor(h, 0.12f, 0.32f),
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = hslColor(h, 0.26f, 0.94f),
+            surfaceContainer = hslColor(h, 0.26f, 0.92f),
+            surfaceContainerHigh = hslColor(h, 0.26f, 0.89f),
+            surfaceContainerHighest = hslColor(h, 0.26f, 0.86f),
+            outline = hslColor(h, 0.10f, 0.48f),
+            outlineVariant = hslColor(h, 0.16f, 0.80f)
+        )
+    }
+}
+
+/**
+ * Crisp neutral grayscale monochromatic Material 3 palette.
+ */
+fun ColorScheme.toMonochrome(darkTheme: Boolean): ColorScheme = if (darkTheme) {
+    copy(
+        primary = Color(0xFFE6E6E6),
+        onPrimary = Color(0xFF141414),
+        primaryContainer = Color(0xFF3A3A3A),
+        onPrimaryContainer = Color(0xFFF2F2F2),
+        secondary = Color(0xFFCCCCCC),
+        onSecondary = Color(0xFF1C1C1C),
+        secondaryContainer = Color(0xFF2F2F2F),
+        onSecondaryContainer = Color(0xFFE8E8E8),
+        tertiary = Color(0xFFD8D8D8),
+        onTertiary = Color(0xFF1A1A1A),
+        tertiaryContainer = Color(0xFF363636),
+        onTertiaryContainer = Color(0xFFEEEEEE),
+        background = Color(0xFF121212),
+        onBackground = Color(0xFFEAEAEA),
+        surface = Color(0xFF121212),
+        onSurface = Color(0xFFEAEAEA),
+        surfaceVariant = Color(0xFF3A3A3A),
+        onSurfaceVariant = Color(0xFFB8B8B8),
+        surfaceContainerLowest = Color(0xFF0C0C0C),
+        surfaceContainerLow = Color(0xFF1A1A1A),
+        surfaceContainer = Color(0xFF202020),
+        surfaceContainerHigh = Color(0xFF282828),
+        surfaceContainerHighest = Color(0xFF333333),
+        outline = Color(0xFF888888),
+        outlineVariant = Color(0xFF3A3A3A)
+    )
+} else {
+    copy(
+        primary = Color(0xFF1C1C1C),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE2E2E2),
+        onPrimaryContainer = Color(0xFF121212),
+        secondary = Color(0xFF474747),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFE8E8E8),
+        onSecondaryContainer = Color(0xFF1A1A1A),
+        tertiary = Color(0xFF333333),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFDFDFDF),
+        onTertiaryContainer = Color(0xFF161616),
+        background = Color(0xFFF6F6F6),
+        onBackground = Color(0xFF191919),
+        surface = Color(0xFFF6F6F6),
+        onSurface = Color(0xFF191919),
+        surfaceVariant = Color(0xFFE2E2E2),
+        onSurfaceVariant = Color(0xFF4E4E4E),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF0F0F0),
+        surfaceContainer = Color(0xFFEBEBEB),
+        surfaceContainerHigh = Color(0xFFE5E5E5),
+        surfaceContainerHighest = Color(0xFFDDDDDD),
+        outline = Color(0xFF777777),
+        outlineVariant = Color(0xFFCFCFCF)
+    )
+}
+
+fun hslColor(hue: Float, saturation: Float, lightness: Float): Color {
+    val h = ((hue % 360f) + 360f) % 360f
+    val c = (1f - kotlin.math.abs(2f * lightness - 1f)) * saturation
+    val x = c * (1f - kotlin.math.abs(((h / 60f) % 2f) - 1f))
+    val m = lightness - c / 2f
+    val (r1, g1, b1) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color(
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f)
+    )
+}
+

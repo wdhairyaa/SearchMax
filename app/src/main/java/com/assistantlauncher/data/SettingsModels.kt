@@ -251,5 +251,7 @@ data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useStaticColors: Boolean = false,
     val staticPalette: StaticPalette = StaticPalette.SKY,
+    val customColorHue: Float = 220f,
+    val monochromaticTheme: Boolean = false,
     val amoledTheme: Boolean = false
 )

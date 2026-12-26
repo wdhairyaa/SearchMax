@@ -131,11 +131,16 @@ object FontManager {
         )
 
     private fun buildGoogleSansFlexPack(): FontFamilyPack = FontFamilyPack(
-        display = flex(weight = 700, width = 112f, roundness = 92f, opticalSize = 32f),
-        title = flex(weight = 640, width = 104f, roundness = 85f, opticalSize = 16f),
-        label = flex(weight = 650, width = 100f, roundness = 70f, opticalSize = 12f),
-        body = flex(weight = 440, width = 100f, roundness = 28f, opticalSize = 14f),
-        searchEntry = flex(weight = 610, width = 88f, roundness = 75f, opticalSize = 16f)
+        // App header: SemiBold (600) + semi-expanded (112)
+        display = flex(weight = 600, width = 112f, roundness = 88f, opticalSize = 32f),
+        // Pages & settings titles: Medium (500) + normal (100)
+        title = flex(weight = 500, width = 100f, roundness = 72f, opticalSize = 16f),
+        // Chips, nav & section labels: Medium (540) + normal (100)
+        label = flex(weight = 540, width = 100f, roundness = 60f, opticalSize = 12f),
+        // Descriptions: Regular (400) + semi-condensed (88)
+        body = flex(weight = 400, width = 88f, roundness = 28f, opticalSize = 14f),
+        // Search entries in popup: Regular (400) + semi-condensed (88)
+        searchEntry = flex(weight = 400, width = 88f, roundness = 60f, opticalSize = 16f)
     )
 
     @OptIn(ExperimentalTextApi::class)
@@ -158,13 +163,13 @@ object FontManager {
         )
 
     private fun buildVariablePack(resId: Int, hasWidthAxis: Boolean = false): FontFamilyPack {
-        val title = variableWeight(resId, 640, width = if (hasWidthAxis) 100f else null)
+        val bodyAndEntry = variableWeight(resId, 400, width = if (hasWidthAxis) 87.5f else null)
         return FontFamilyPack(
-            display = variableWeight(resId, 700, width = if (hasWidthAxis) 100f else null),
-            title = title,
-            label = variableWeight(resId, 650, width = if (hasWidthAxis) 100f else null),
-            body = variableWeight(resId, 440, width = if (hasWidthAxis) 100f else null),
-            searchEntry = if (hasWidthAxis) variableWeight(resId, 610, width = 87.5f) else title
+            display = variableWeight(resId, 600, width = if (hasWidthAxis) 100f else null),
+            title = variableWeight(resId, 500, width = if (hasWidthAxis) 100f else null),
+            label = variableWeight(resId, 540, width = if (hasWidthAxis) 100f else null),
+            body = bodyAndEntry,
+            searchEntry = bodyAndEntry
         )
     }
 

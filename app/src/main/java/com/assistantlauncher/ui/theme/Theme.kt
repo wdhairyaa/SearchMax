@@ -42,15 +42,21 @@ fun AssistantLauncherTheme(
     }
 
     val baseScheme = if (prefs.useStaticColors) {
-        staticColorScheme(prefs.staticPalette, darkTheme)
+        customColorScheme(prefs.customColorHue, darkTheme)
     } else {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
 
-    val colorScheme = if (darkTheme && prefs.amoledTheme) {
-        baseScheme.toAmoled()
+    val monoAdjusted = if (prefs.monochromaticTheme) {
+        baseScheme.toMonochrome(darkTheme)
     } else {
         baseScheme
+    }
+
+    val colorScheme = if (darkTheme && prefs.amoledTheme) {
+        monoAdjusted.toAmoled()
+    } else {
+        monoAdjusted
     }
 
     val fontPack = remember(prefs.appFont, prefs.customFontName) {
