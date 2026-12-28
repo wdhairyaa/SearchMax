@@ -102,12 +102,10 @@ object FontManager {
             AppFont.ROBOTO -> buildVariablePack(R.font.roboto, hasWidthAxis = true)
             AppFont.GEIST -> buildVariablePack(R.font.geist)
             AppFont.INTER -> buildVariablePack(R.font.inter)
-            AppFont.MONTSERRAT -> buildVariablePack(R.font.montserrat)
-            AppFont.PLUS_JAKARTA_SANS -> buildVariablePack(R.font.plus_jakarta_sans)
-            AppFont.DM_SANS -> buildVariablePack(R.font.dm_sans)
             AppFont.NUNITO -> buildVariablePack(R.font.nunito)
             AppFont.SPACE_GROTESK -> buildVariablePack(R.font.space_grotesk)
             AppFont.JETBRAINS_MONO -> buildVariablePack(R.font.jetbrains_mono)
+            AppFont.FRAUNCES -> buildVariablePack(R.font.fraunces)
             AppFont.SOURCE_SERIF_4 -> buildVariablePack(R.font.source_serif_4)
             AppFont.CUSTOM -> buildCustomPack(context)
         }

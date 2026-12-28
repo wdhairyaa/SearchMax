@@ -658,6 +658,8 @@ fun SearchPopupBehaviourPage(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onEmptyStateModeChange: (EmptyStateMode) -> Unit,
+    onEmptyStateRecentCountChange: (Int) -> Unit,
+    onEmptyStateMostUsedCountChange: (Int) -> Unit,
     onEnterToOpenChange: (Boolean) -> Unit,
     onLandscapeSideChange: (LandscapeSide) -> Unit,
     onBlurChange: (Int) -> Unit,
@@ -701,23 +703,78 @@ fun SearchPopupBehaviourPage(
                             animationSpec = tween(160),
                             label = "v2EmptyMode"
                         )
+                        val countValue = when (mode) {
+                            EmptyStateMode.RECENT -> prefs.emptyStateRecentCount
+                            EmptyStateMode.MOST_USED -> prefs.emptyStateMostUsedCount
+                            EmptyStateMode.BLANK -> 4
+                        }
+                        val hasCountSlider = mode != EmptyStateMode.BLANK
                         Surface(
                             onClick = { onEmptyStateModeChange(mode) },
                             shape = segmentedShape(idx, EmptyStateMode.entries.size),
                             color = cardColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                RadioButton(selected = selected, onClick = { onEmptyStateModeChange(mode) })
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(mode.label, style = ExpressiveType.RowTitle, color = MaterialTheme.colorScheme.onSurface)
-                                    Text(mode.description, style = ExpressiveType.Body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    RadioButton(selected = selected, onClick = { onEmptyStateModeChange(mode) })
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(mode.label, style = ExpressiveType.RowTitle, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(mode.description, style = ExpressiveType.Body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (hasCountSlider) {
+                                    AnimatedVisibility(
+                                        visible = selected,
+                                        enter = expandVertically(tween(240)) + fadeIn(tween(180)),
+                                        exit = shrinkVertically(tween(200)) + fadeOut(tween(120))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = if (mode == EmptyStateMode.RECENT) "Recent apps shown" else "Top apps shown",
+                                                    style = ExpressiveType.CardTitle,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "$countValue apps",
+                                                    style = ExpressiveType.ModeChip,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            Slider(
+                                                value = countValue.toFloat(),
+                                                onValueChange = { raw ->
+                                                    val snapped = when {
+                                                        raw >= 10f -> 12
+                                                        raw >= 6f -> 8
+                                                        else -> 4
+                                                    }
+                                                    if (mode == EmptyStateMode.RECENT) {
+                                                        onEmptyStateRecentCountChange(snapped)
+                                                    } else {
+                                                        onEmptyStateMostUsedCountChange(snapped)
+                                                    }
+                                                },
+                                                valueRange = 4f..12f,
+                                                steps = 1
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -743,7 +800,7 @@ fun SearchPopupBehaviourPage(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Grant Usage Access (optional)", style = ExpressiveType.CardTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                    Text("Shows system-wide top 4 apps", style = ExpressiveType.Body, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
+                                    Text("Shows system-wide top ${prefs.emptyStateMostUsedCount} apps", style = ExpressiveType.Body, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
                                 }
                                 Text("Open", style = ExpressiveType.Cta, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(start = 10.dp))
                             }
@@ -1033,7 +1090,9 @@ fun ToolsPage(
     prefs: AppPreferences,
     contentPadding: PaddingValues,
     onBack: () -> Unit,
-    onUpdateTools: (List<ToolPref>) -> Unit
+    onUpdateTools: (List<ToolPref>) -> Unit,
+    onToolsOnlyOnEmptyStateChange: (Boolean) -> Unit,
+    onCalendarStartOnSundayChange: (Boolean) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -1049,9 +1108,43 @@ fun ToolsPage(
         item {
             SubPageHeader(
                 title = "Tools",
-                subtitle = "Shown when empty and while searching",
+                subtitle = if (prefs.toolsOnlyOnEmptyState) "Shown on empty state only" else "Shown when empty and while searching",
                 onBack = onBack
             )
+        }
+
+        item {
+            Surface(
+                onClick = { onToolsOnlyOnEmptyStateChange(!prefs.toolsOnlyOnEmptyState) },
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Only show on empty state",
+                            style = ExpressiveType.RowTitle,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Hide tools as soon as you start typing",
+                            style = ExpressiveType.Body,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = prefs.toolsOnlyOnEmptyState,
+                        onCheckedChange = onToolsOnlyOnEmptyStateChange
+                    )
+                }
+            }
         }
 
         item {
@@ -1081,6 +1174,7 @@ fun ToolsPage(
                                 scaleY = if (isDragging) 1.02f else 1f
                             }
                     ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1147,6 +1241,34 @@ fun ToolsPage(
                                     onUpdateTools(toolList.map { if (it.tool == toolPref.tool) it.copy(enabled = enabled) else it })
                                 }
                             )
+                        }
+                        if (toolPref.tool == BuiltInTool.CALENDAR && toolPref.enabled) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onCalendarStartOnSundayChange(!prefs.calendarStartOnSunday) }
+                                    .padding(start = 58.dp, end = 12.dp, top = 2.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Start week on Sunday",
+                                        style = ExpressiveType.CardTitle,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (prefs.calendarStartOnSunday) "Sunday first" else "Monday first",
+                                        style = ExpressiveType.Body,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = prefs.calendarStartOnSunday,
+                                    onCheckedChange = onCalendarStartOnSundayChange
+                                )
+                            }
+                        }
                         }
                     }
                 }
@@ -1939,83 +2061,128 @@ private fun V2FontPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose app font", style = ExpressiveType.PopupHeader) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Choose app font", style = ExpressiveType.PopupHeader)
+                Text(
+                    text = "Scroll for more fonts & custom import",
+                    style = ExpressiveType.Body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
         text = {
-            LazyColumn(
+            val fadeColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(360.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .height(340.dp)
             ) {
-                val builtIns = AppFont.entries.filter { it != AppFont.CUSTOM }
-                items(builtIns.size) { idx ->
-                    val font = builtIns[idx]
-                    val selected = prefs.appFont == font
-                    val previewPack = remember(font) { FontManager.getPack(context, font, prefs.customFontName) }
-                    Surface(
-                        onClick = { onSelectFont(font) },
-                        shape = segmentedShape(idx, builtIns.size, outerDp = 18, innerDp = 6),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    val builtIns = AppFont.entries.filter { it != AppFont.CUSTOM }
+                    items(builtIns.size) { idx ->
+                        val font = builtIns[idx]
+                        val selected = prefs.appFont == font
+                        val previewPack = remember(font) { FontManager.getPack(context, font, prefs.customFontName) }
+                        Surface(
+                            onClick = { onSelectFont(font) },
+                            shape = segmentedShape(idx, builtIns.size, outerDp = 18, innerDp = 8),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(font.label, style = ExpressiveType.CardTitle.copy(fontFamily = previewPack.title), color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                                Text(font.category, style = ExpressiveType.Body.copy(fontFamily = previewPack.body), color = (if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.85f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = font.label,
+                                        style = ExpressiveType.CardTitle.copy(fontFamily = previewPack.title),
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = font.category,
+                                        style = ExpressiveType.Body.copy(fontFamily = previewPack.body),
+                                        color = (if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.85f)
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            onClick = {
+                                if (hasCustom) onSelectFont(AppFont.CUSTOM) else onImportCustom()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (prefs.appFont == AppFont.CUSTOM) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (hasCustom) prefs.customFontName.ifBlank { "Custom font" } else "Import custom .TTF / .OTF",
+                                        style = ExpressiveType.CardTitle,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = if (hasCustom) "Tap to apply or replace" else "Pick a .TTF or .OTF file",
+                                        style = ExpressiveType.Body,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                TextButton(onClick = onImportCustom) {
+                                    Text(if (hasCustom) "Replace" else "Browse", style = ExpressiveType.Cta)
+                                }
+                            }
+                        }
+                        if (hasCustom) {
+                            TextButton(onClick = onClearCustom, modifier = Modifier.fillMaxWidth()) {
+                                Text("Remove imported custom font", style = ExpressiveType.ModeChip)
                             }
                         }
                     }
                 }
 
-                item {
-                    Spacer(Modifier.height(6.dp))
-                    Surface(
-                        onClick = {
-                            if (hasCustom) onSelectFont(AppFont.CUSTOM) else onImportCustom()
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (prefs.appFont == AppFont.CUSTOM) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (hasCustom) prefs.customFontName.ifBlank { "Custom font" } else "Import custom .TTF / .OTF",
-                                    style = ExpressiveType.CardTitle,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = if (hasCustom) "Tap to apply or replace" else "Pick a .TTF or .OTF file",
-                                    style = ExpressiveType.Body,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                                )
-                            }
-                            TextButton(onClick = onImportCustom) {
-                                Text(if (hasCustom) "Replace" else "Browse", style = ExpressiveType.Cta)
-                            }
-                        }
-                    }
-                    if (hasCustom) {
-                        TextButton(onClick = onClearCustom, modifier = Modifier.fillMaxWidth()) {
-                            Text("Remove imported custom font", style = ExpressiveType.ModeChip)
-                        }
-                    }
-                }
+                // Subtle bottom fade hints that more font options are below
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, fadeColor)
+                            )
+                        )
+                )
             }
         },
         confirmButton = {

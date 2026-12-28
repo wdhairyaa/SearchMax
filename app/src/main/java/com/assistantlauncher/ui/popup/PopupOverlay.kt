@@ -49,8 +49,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,7 +65,10 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -74,15 +80,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +100,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,6 +109,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -119,6 +131,7 @@ import com.assistantlauncher.ui.components.AppIconBadge
 import com.assistantlauncher.ui.theme.ExpressiveMotion
 import com.assistantlauncher.ui.theme.ExpressiveType
 import com.assistantlauncher.ui.theme.segmentedShape
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class PopupMode {
@@ -153,6 +166,7 @@ fun SearchMaxPopupOverlay(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
@@ -166,6 +180,7 @@ fun SearchMaxPopupOverlay(
     var mode by remember { mutableStateOf(PopupMode.SEARCH) }
     var query by remember { mutableStateOf("") }
     var isDismissing by remember { mutableStateOf(false) }
+    var isSearchFocused by remember { mutableStateOf(false) }
 
     val sheetProgress = remember { Animatable(0f) }
 
@@ -192,18 +207,23 @@ fun SearchMaxPopupOverlay(
     BackHandler {
         if (mode != PopupMode.SEARCH) {
             mode = PopupMode.SEARCH
+        } else if (isLandscape && (isSearchFocused || query.isNotBlank())) {
+            query = ""
+            focusManager.clearFocus()
+            keyboardController?.hide()
         } else {
             dismissSmoothly()
         }
     }
 
-    LaunchedEffect(mode) {
-        if (mode == PopupMode.SEARCH) {
+    LaunchedEffect(mode, isLandscape) {
+        if (mode == PopupMode.SEARCH && !isLandscape) {
             runCatching {
                 focusRequester.requestFocus()
                 keyboardController?.show()
             }
-        } else {
+        } else if (mode != PopupMode.SEARCH) {
+            isSearchFocused = false
             keyboardController?.hide()
         }
     }
@@ -243,19 +263,27 @@ fun SearchMaxPopupOverlay(
         )
     }
 
+    val snapshotRecentPackages = remember { prefs.recentPackages }
+    val snapshotLaunchCounts = remember { prefs.launchCounts }
+
+    val emptyStateLimit = when (prefs.emptyStateMode) {
+        EmptyStateMode.RECENT -> prefs.emptyStateRecentCount
+        EmptyStateMode.MOST_USED -> prefs.emptyStateMostUsedCount
+        EmptyStateMode.BLANK -> 0
+    }
+
     val emptyStateApps = remember(
         prefs.emptyStateMode,
-        prefs.recentPackages,
-        prefs.launchCounts,
+        emptyStateLimit,
         query.isBlank()
     ) {
-        if (query.isNotBlank() || prefs.emptyStateMode == EmptyStateMode.BLANK) emptyList()
+        if (query.isNotBlank() || emptyStateLimit <= 0) emptyList()
         else SearchEngine.getEmptyStateApps(
             context = context,
-            recentPackages = prefs.recentPackages,
-            launchCounts = prefs.launchCounts,
+            recentPackages = snapshotRecentPackages,
+            launchCounts = snapshotLaunchCounts,
             mostUsed = prefs.emptyStateMode == EmptyStateMode.MOST_USED,
-            limit = 4
+            limit = emptyStateLimit
         )
     }
 
@@ -295,6 +323,29 @@ fun SearchMaxPopupOverlay(
 
     val topMatchId = if (prefs.enterToOpen) grouped.topMatch?.id else null
 
+    var imeEverVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, isSearchFocused, isLandscape) {
+        if (!isLandscape) {
+            imeEverVisible = false
+            return@LaunchedEffect
+        }
+        if (imeVisible) {
+            imeEverVisible = true
+        } else if (imeEverVisible) {
+            // Keyboard was dismissed (Back, screenshot, shade, etc.): collapse immediately
+            imeEverVisible = false
+            focusManager.clearFocus()
+            isSearchFocused = false
+        } else if (isSearchFocused) {
+            // Safety net for external dismissal where imeVisible never flipped to true
+            delay(450L)
+            if (!imeVisible) {
+                focusManager.clearFocus()
+                isSearchFocused = false
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -311,29 +362,46 @@ fun SearchMaxPopupOverlay(
                 .padding(
                     start = safePadding.calculateLeftPadding(LayoutDirection.Ltr),
                     end = safePadding.calculateRightPadding(LayoutDirection.Ltr),
-                    top = safePadding.calculateTopPadding(),
-                    bottom = if (imeVisible) 0.dp else navPadding.calculateBottomPadding()
+                    top = if (isLandscape) 0.dp else safePadding.calculateTopPadding(),
+                    bottom = if (isLandscape || imeVisible) 0.dp else navPadding.calculateBottomPadding()
                 )
-                .padding(horizontal = 12.dp, vertical = if (imeVisible) 8.dp else 12.dp)
+                .padding(horizontal = 12.dp, vertical = if (imeVisible) 6.dp else 10.dp)
         ) {
+            val landscapeExpanded = isLandscape && mode == PopupMode.SEARCH && isSearchFocused
+            val isToolLandscape = isLandscape && (mode == PopupMode.CALCULATOR || mode == PopupMode.CALENDAR)
+
             val alignment = when {
                 !isLandscape -> Alignment.BottomCenter
+                landscapeExpanded -> Alignment.BottomCenter
                 prefs.landscapeSide == LandscapeSide.LEFT -> Alignment.BottomStart
                 else -> Alignment.BottomEnd
             }
 
             val maxSheetHeight = when {
-                mode == PopupMode.CALCULATOR || mode == PopupMode.CALENDAR -> maxHeight * 0.85f
+                mode == PopupMode.CALCULATOR || mode == PopupMode.CALENDAR -> if (isLandscape) maxHeight else maxHeight * 0.85f
                 imeVisible -> maxHeight
                 else -> maxHeight * 0.80f
             }
 
-            val cardSizeModifier = if (isLandscape) {
-                Modifier
-                    .width((maxWidth * 0.48f).coerceIn(300.dp, 400.dp))
+            val targetLandscapeWidth = when {
+                isToolLandscape -> (maxWidth * 0.82f).coerceIn(520.dp, 680.dp).coerceAtMost(maxWidth)
+                landscapeExpanded -> maxWidth
+                else -> (maxWidth * 0.48f).coerceIn(300.dp, 400.dp).coerceAtMost(maxWidth)
+            }
+            val animatedLandscapeWidth by animateDpAsState(
+                targetValue = targetLandscapeWidth,
+                animationSpec = tween(durationMillis = 220),
+                label = "landscapeCardWidth"
+            )
+
+            val cardSizeModifier = when {
+                isToolLandscape -> Modifier
+                    .width(animatedLandscapeWidth)
+                    .height(maxHeight)
+                isLandscape -> Modifier
+                    .width(animatedLandscapeWidth)
                     .heightIn(max = maxHeight)
-            } else {
-                Modifier
+                else -> Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
             }
@@ -366,7 +434,9 @@ fun SearchMaxPopupOverlay(
                             CalculatorToolView(
                                 hapticsEnabled = prefs.hapticsEnabled,
                                 onBack = { mode = PopupMode.SEARCH },
-                                onCopied = onCopied
+                                onCopied = onCopied,
+                                isLandscape = isLandscape,
+                                landscapeSide = prefs.landscapeSide
                             )
                         }
 
@@ -384,85 +454,98 @@ fun SearchMaxPopupOverlay(
                                     }
                                     runCatching { context.startActivity(intent) }
                                     dismissSmoothly()
-                                }
+                                },
+                                isLandscape = isLandscape,
+                                landscapeSide = prefs.landscapeSide,
+                                startWeekOnSunday = prefs.calendarStartOnSunday
                             )
                         }
 
                         PopupMode.SEARCH -> {
-                            // Bottom-aligned column: Search Bar NEVER shifts vertically; ONLY top area grows upward!
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.Bottom
-                            ) {
+                            val showToolsInline = enabledTools.isNotEmpty() && (query.isBlank() || !prefs.toolsOnlyOnEmptyState)
+                            val upperContentBlock: @Composable (Modifier) -> Unit = { mod ->
                                 // Single unified gentle spring container above the fixed bottom search bar
                                 Column(
-                                    modifier = Modifier
+                                    modifier = mod
                                         .fillMaxWidth()
-                                        .weight(1f, fill = false)
                                         .animateContentSize(animationSpec = ExpressiveMotion.SpatialSpringSize),
                                     verticalArrangement = Arrangement.Bottom
                                 ) {
                                     if (query.isBlank()) {
-                                        if (emptyStateApps.isNotEmpty()) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (prefs.emptyStateMode == EmptyStateMode.MOST_USED) "MOST USED" else "RECENT",
-                                                    style = ExpressiveType.SectionLabel,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(start = 6.dp)
-                                                )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.Bottom
+                                        ) {
+                                            if (emptyStateApps.isNotEmpty()) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
-                                                    emptyStateApps.forEach { app ->
-                                                        EmptyStateAppTile(
-                                                            packageName = app.packageName,
-                                                            label = app.label,
-                                                            modifier = Modifier.weight(1f),
-                                                            onClick = {
-                                                                if (prefs.hapticsEnabled) {
-                                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    Text(
+                                                        text = if (prefs.emptyStateMode == EmptyStateMode.MOST_USED) "MOST USED" else "RECENT",
+                                                        style = ExpressiveType.SectionLabel,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(start = 6.dp)
+                                                    )
+                                                    Column(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        emptyStateApps.chunked(4).forEach { rowApps ->
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                rowApps.forEach { app ->
+                                                                    EmptyStateAppTile(
+                                                                        packageName = app.packageName,
+                                                                        label = app.label,
+                                                                        modifier = Modifier.weight(1f),
+                                                                        onClick = {
+                                                                            if (prefs.hapticsEnabled) {
+                                                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                            }
+                                                                            onLaunchResult(app)
+                                                                        }
+                                                                    )
                                                                 }
-                                                                onLaunchResult(app)
+                                                                repeat((4 - rowApps.size).coerceAtLeast(0)) {
+                                                                    Spacer(modifier = Modifier.weight(1f))
+                                                                }
                                                             }
-                                                        )
-                                                    }
-                                                    repeat((4 - emptyStateApps.size).coerceAtLeast(0)) {
-                                                        Spacer(modifier = Modifier.weight(1f))
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
-                                        if (enabledTools.isNotEmpty()) {
-                                            PopupToolsRow(
-                                                tools = enabledTools,
-                                                showHeader = true,
-                                                modifier = Modifier.padding(
-                                                    start = 14.dp,
-                                                    end = 14.dp,
-                                                    top = if (emptyStateApps.isNotEmpty()) 2.dp else 12.dp,
-                                                    bottom = 4.dp
-                                                ),
-                                                onToolClick = { tool ->
-                                                    if (prefs.hapticsEnabled) {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (!landscapeExpanded && enabledTools.isNotEmpty()) {
+                                                PopupToolsRow(
+                                                    tools = enabledTools,
+                                                    showHeader = true,
+                                                    modifier = Modifier.padding(
+                                                        start = 14.dp,
+                                                        end = 14.dp,
+                                                        top = if (emptyStateApps.isNotEmpty()) 2.dp else 12.dp,
+                                                        bottom = 4.dp
+                                                    ),
+                                                    onToolClick = { tool ->
+                                                        if (prefs.hapticsEnabled) {
+                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                        mode = when (tool) {
+                                                            BuiltInTool.CALCULATOR -> PopupMode.CALCULATOR
+                                                            BuiltInTool.CALENDAR -> PopupMode.CALENDAR
+                                                        }
                                                     }
-                                                    mode = when (tool) {
-                                                        BuiltInTool.CALCULATOR -> PopupMode.CALCULATOR
-                                                        BuiltInTool.CALENDAR -> PopupMode.CALENDAR
-                                                    }
-                                                }
-                                            )
+                                                )
+                                            }
                                         }
                                     } else {
-                                        // 1. TOP: Quick Search Actions
-                                        if (enabledActions.isNotEmpty()) {
+                                        // 1. TOP: Quick Search Actions (in expanded landscape, shown above search bar instead)
+                                        if (!landscapeExpanded && enabledActions.isNotEmpty()) {
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -499,8 +582,8 @@ fun SearchMaxPopupOverlay(
                                             }
                                         }
 
-                                        // 2. MIDDLE: Enabled & ordered tools row
-                                        if (enabledTools.isNotEmpty()) {
+                                        // 2. MIDDLE: Enabled & ordered tools row (hidden while typing in landscape)
+                                        if (!isLandscape && !landscapeExpanded && showToolsInline) {
                                             PopupToolsRow(
                                                 tools = enabledTools,
                                                 showHeader = false,
@@ -532,7 +615,7 @@ fun SearchMaxPopupOverlay(
                                                     .fillMaxWidth()
                                                     .weight(1f, fill = false),
                                                 reverseLayout = true,
-                                                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 6.dp),
+                                                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 // Bottom bundle: Apps + Shortcuts (closest to search bar & thumb)
@@ -567,6 +650,7 @@ fun SearchMaxPopupOverlay(
                                                                 item = item,
                                                                 shape = shape,
                                                                 isTopMatch = item.id == topMatchId,
+                                                                compact = isLandscape,
                                                                 darkActive = darkActive,
                                                                 onTap = {
                                                                     if (prefs.hapticsEnabled) {
@@ -632,6 +716,7 @@ fun SearchMaxPopupOverlay(
                                                                 item = item,
                                                                 shape = shape,
                                                                 isTopMatch = item.id == topMatchId,
+                                                                compact = isLandscape,
                                                                 darkActive = darkActive,
                                                                 onTap = {
                                                                     if (prefs.hapticsEnabled) {
@@ -677,6 +762,7 @@ fun SearchMaxPopupOverlay(
                                                                 item = item,
                                                                 shape = shape,
                                                                 isTopMatch = item.id == topMatchId,
+                                                                compact = isLandscape,
                                                                 darkActive = darkActive,
                                                                 onTap = {
                                                                     if (prefs.hapticsEnabled) {
@@ -704,130 +790,279 @@ fun SearchMaxPopupOverlay(
                                         }
                                     }
                                 }
+                            }
 
-                                // 4. FIXED BOTTOM SEARCH BAR, perfectly concentric when empty (24dp + 10dp = 34dp!)
-                                val hasUpperContent = query.isNotBlank() || emptyStateApps.isNotEmpty() || enabledTools.isNotEmpty()
-                                val barTopPadding by androidx.compose.animation.core.animateDpAsState(
-                                    targetValue = if (hasUpperContent) 6.dp else 10.dp,
-                                    animationSpec = androidx.compose.animation.core.tween(180),
-                                    label = "barTopPadding"
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 10.dp, top = barTopPadding, bottom = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            val hasUpperContent = query.isNotBlank() || emptyStateApps.isNotEmpty() || enabledTools.isNotEmpty()
+                            val barTopPadding by animateDpAsState(
+                                targetValue = if (hasUpperContent && !landscapeExpanded) 6.dp else 10.dp,
+                                animationSpec = tween(180),
+                                label = "barTopPadding"
+                            )
+
+                            val currentQuery by rememberUpdatedState(query)
+                            val currentGrouped by rememberUpdatedState(grouped)
+                            val currentEnabledActions by rememberUpdatedState(enabledActions)
+                            val currentBarTopPadding by rememberUpdatedState(barTopPadding)
+                            val currentEnterToOpen by rememberUpdatedState(prefs.enterToOpen)
+                            val currentHapticsEnabled by rememberUpdatedState(prefs.hapticsEnabled)
+                            val currentImeVisible by rememberUpdatedState(imeVisible)
+
+                            val searchBarBlock = remember {
+                                movableContentOf {
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, end = 10.dp, top = currentBarTopPadding, bottom = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Row(
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                .weight(1f)
+                                                .height(48.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Search,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                androidx.compose.animation.AnimatedVisibility(
-                                                    visible = query.isEmpty(),
-                                                    enter = fadeIn(tween(170)),
-                                                    exit = fadeOut(tween(110))
-                                                ) {
-                                                    Text(
-                                                        text = "SearchMax",
-                                                        style = ExpressiveType.BodyLarge,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                BasicTextField(
-                                                    value = query,
-                                                    onValueChange = { query = it },
-                                                    singleLine = true,
-                                                    textStyle = ExpressiveType.BodyLarge.copy(
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                                    keyboardOptions = KeyboardOptions(
-                                                        imeAction = if (prefs.enterToOpen) ImeAction.Go else ImeAction.Done
-                                                    ),
-                                                    keyboardActions = KeyboardActions(
-                                                        onGo = {
-                                                            if (!prefs.enterToOpen) {
-                                                                keyboardController?.hide()
-                                                                return@KeyboardActions
-                                                            }
-                                                            val top = grouped.topMatch
-                                                            if (top != null) {
-                                                                if (prefs.hapticsEnabled) {
-                                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                }
-                                                                onLaunchResult(top)
-                                                            } else if (query.isNotBlank() && enabledActions.isNotEmpty()) {
-                                                                if (prefs.hapticsEnabled) {
-                                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                }
-                                                                onLaunchQuickSearch(enabledActions.first(), query)
-                                                            }
-                                                        },
-                                                        onDone = {
-                                                            keyboardController?.hide()
-                                                        }
-                                                    ),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .focusRequester(focusRequester)
-                                                )
-                                            }
-                                            AnimatedVisibility(
-                                                visible = query.isNotEmpty(),
-                                                enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.72f, animationSpec = tween(160)),
-                                                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.72f, animationSpec = tween(120))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.Close,
-                                                    contentDescription = "Clear",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier
-                                                        .size(20.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable { query = "" }
+                                                    imageVector = Icons.Rounded.Search,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
+                                                Box(modifier = Modifier.weight(1f)) {
+                                                    androidx.compose.animation.AnimatedVisibility(
+                                                        visible = currentQuery.isEmpty(),
+                                                        enter = fadeIn(tween(170)),
+                                                        exit = fadeOut(tween(110))
+                                                    ) {
+                                                        Text(
+                                                            text = "SearchMax",
+                                                            style = ExpressiveType.BodyLarge,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    BasicTextField(
+                                                        value = currentQuery,
+                                                        onValueChange = { query = it },
+                                                        singleLine = true,
+                                                        textStyle = ExpressiveType.BodyLarge.copy(
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        ),
+                                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                        keyboardOptions = KeyboardOptions(
+                                                            imeAction = if (currentEnterToOpen) ImeAction.Go else ImeAction.Done
+                                                        ),
+                                                        keyboardActions = KeyboardActions(
+                                                            onGo = {
+                                                                if (!currentEnterToOpen) {
+                                                                    keyboardController?.hide()
+                                                                    return@KeyboardActions
+                                                                }
+                                                                val top = currentGrouped.topMatch
+                                                                if (top != null) {
+                                                                    if (currentHapticsEnabled) {
+                                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    }
+                                                                    onLaunchResult(top)
+                                                                } else if (currentQuery.isNotBlank() && currentEnabledActions.isNotEmpty()) {
+                                                                    if (currentHapticsEnabled) {
+                                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    }
+                                                                    onLaunchQuickSearch(currentEnabledActions.first(), currentQuery)
+                                                                }
+                                                            },
+                                                            onDone = {
+                                                                if (isLandscape && currentQuery.isBlank()) {
+                                                                    focusManager.clearFocus()
+                                                                }
+                                                                keyboardController?.hide()
+                                                            }
+                                                        ),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .focusRequester(focusRequester)
+                                                            .onFocusChanged { state ->
+                                                                isSearchFocused = state.isFocused
+                                                            }
+                                                    )
+                                                }
+                                                AnimatedVisibility(
+                                                    visible = currentQuery.isNotEmpty(),
+                                                    enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.72f, animationSpec = tween(160)),
+                                                    exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.72f, animationSpec = tween(120))
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = "Clear",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier
+                                                            .size(20.dp)
+                                                            .clip(CircleShape)
+                                                            .clickable {
+                                                                query = ""
+                                                                if (isLandscape) {
+                                                                    imeEverVisible = false
+                                                                    focusManager.clearFocus()
+                                                                    keyboardController?.hide()
+                                                                    isSearchFocused = false
+                                                                }
+                                                            }
+                                                    )
+                                                }
                                             }
                                         }
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            androidx.compose.animation.AnimatedVisibility(
+                                                visible = currentImeVisible,
+                                                enter = fadeIn(tween(150)) + expandHorizontally(tween(180)) + scaleIn(initialScale = 0.78f, animationSpec = tween(160)),
+                                                exit = fadeOut(tween(110)) + shrinkHorizontally(tween(160)) + scaleOut(targetScale = 0.78f, animationSpec = tween(120))
+                                            ) {
+                                                Surface(
+                                                    onClick = {
+                                                        if (currentHapticsEnabled) {
+                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                        keyboardController?.hide()
+                                                        focusManager.clearFocus()
+                                                    },
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    modifier = Modifier
+                                                        .padding(end = 8.dp)
+                                                        .size(48.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.KeyboardHide,
+                                                            contentDescription = "Hide keyboard",
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Surface(
+                                                onClick = {
+                                                    if (currentHapticsEnabled) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    onOpenSettings()
+                                                },
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Settings,
+                                                        contentDescription = "SearchMax Settings",
+                                                        tint = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isLandscape) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    if (prefs.landscapeSide == LandscapeSide.RIGHT && landscapeExpanded) {
+                                        upperContentBlock(Modifier.weight(1.25f))
                                     }
 
-                                    Surface(
-                                        onClick = {
-                                            if (prefs.hapticsEnabled) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                            onOpenSettings()
-                                        },
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier.size(48.dp)
+                                    Column(
+                                        modifier = Modifier.weight(if (landscapeExpanded) 0.9f else 1f),
+                                        verticalArrangement = Arrangement.Bottom
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Settings,
-                                                contentDescription = "SearchMax Settings",
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(20.dp)
+                                        if (!landscapeExpanded) {
+                                            upperContentBlock(Modifier.weight(1f, fill = false))
+                                        } else if (query.isNotBlank() && enabledActions.isNotEmpty()) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 10.dp, bottom = 2.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = "SEARCH FOR “${query.trim()}”",
+                                                    style = ExpressiveType.SectionLabel,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                                )
+                                                LazyRow(
+                                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    items(
+                                                        items = enabledActions,
+                                                        key = { it.id }
+                                                    ) { action ->
+                                                        QuickSearchPill(
+                                                            action = action,
+                                                            onClick = {
+                                                                if (prefs.hapticsEnabled) {
+                                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                }
+                                                                onLaunchQuickSearch(action, query)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else if (query.isBlank() && enabledTools.isNotEmpty()) {
+                                            PopupToolsRow(
+                                                tools = enabledTools,
+                                                showHeader = true,
+                                                modifier = Modifier.padding(
+                                                    start = 10.dp,
+                                                    end = 10.dp,
+                                                    top = 10.dp,
+                                                    bottom = 2.dp
+                                                ),
+                                                onToolClick = { tool ->
+                                                    if (prefs.hapticsEnabled) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    mode = when (tool) {
+                                                        BuiltInTool.CALCULATOR -> PopupMode.CALCULATOR
+                                                        BuiltInTool.CALENDAR -> PopupMode.CALENDAR
+                                                    }
+                                                }
                                             )
                                         }
+                                        searchBarBlock()
                                     }
+
+                                    if (prefs.landscapeSide == LandscapeSide.LEFT && landscapeExpanded) {
+                                        upperContentBlock(Modifier.weight(1.25f))
+                                    }
+                                }
+                            } else {
+                                // Bottom-aligned column: Search Bar NEVER shifts vertically; ONLY top area grows upward!
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    upperContentBlock(Modifier.weight(1f, fill = false))
+                                    searchBarBlock()
                                 }
                             }
                         }
@@ -943,7 +1178,8 @@ private fun SearchResultRow(
     appShortcuts: List<SearchResultItem.ShortcutItem> = emptyList(),
     isExpanded: Boolean = false,
     onToggleExpand: () -> Unit = {},
-    onLaunchShortcut: (SearchResultItem.ShortcutItem) -> Unit = {}
+    onLaunchShortcut: (SearchResultItem.ShortcutItem) -> Unit = {},
+    compact: Boolean = false
 ) {
     val targetRowBg = if (isTopMatch) {
         lerp(
@@ -987,6 +1223,7 @@ private fun SearchResultRow(
     val waBg = if (darkActive) Color(0xFF174E31) else Color(0xFFD5F5E3)
     val waFg = if (darkActive) Color(0xFF7BE8A6) else Color(0xFF145A32)
 
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
     Surface(
         onClick = onTap,
         interactionSource = interactionSource,
@@ -1004,13 +1241,13 @@ private fun SearchResultRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 5.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
             ) {
                 when (item) {
                     is SearchResultItem.AppItem -> {
-                        AppIconBadge(packageName = item.packageName, size = 38.dp)
+                        AppIconBadge(packageName = item.packageName, size = if (compact) 30.dp else 38.dp)
                         Text(
                             text = item.label,
                             style = ExpressiveType.SearchEntryTitle,
@@ -1028,7 +1265,7 @@ private fun SearchResultRow(
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHighest
                                 },
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(if (compact) 26.dp else 30.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1050,8 +1287,8 @@ private fun SearchResultRow(
                     }
 
                 is SearchResultItem.ShortcutItem -> {
-                    Box(modifier = Modifier.size(38.dp)) {
-                        AppIconBadge(packageName = item.packageName, size = 38.dp)
+                    Box(modifier = Modifier.size(if (compact) 30.dp else 38.dp)) {
+                        AppIconBadge(packageName = item.packageName, size = if (compact) 30.dp else 38.dp)
                         Box(
                             modifier = Modifier
                                 .size(16.dp)
@@ -1249,6 +1486,7 @@ private fun SearchResultRow(
                 }
             }
         }
+    }
     }
 }
 

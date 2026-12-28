@@ -80,6 +80,8 @@ class PreferencesRepository(private val context: Context) {
         val WELCOME_DONE = booleanPreferencesKey("welcome_done")
         val DIRECT_TO_SEARCH = booleanPreferencesKey("direct_to_search")
         val EMPTY_STATE_MODE = stringPreferencesKey("empty_state_mode")
+        val EMPTY_STATE_RECENT_COUNT = intPreferencesKey("empty_state_recent_count")
+        val EMPTY_STATE_MOST_USED_COUNT = intPreferencesKey("empty_state_most_used_count")
         val RECENT_PACKAGES = stringPreferencesKey("recent_packages")
         val LAUNCH_COUNTS = stringPreferencesKey("launch_counts")
         val SEARCH_SHORTCUTS = booleanPreferencesKey("search_shortcuts")
@@ -90,6 +92,8 @@ class PreferencesRepository(private val context: Context) {
         val MAX_CONTACT_RESULTS = intPreferencesKey("max_contact_results")
         val ENTER_TO_OPEN = booleanPreferencesKey("enter_to_open")
         val TOOLS_JSON = stringPreferencesKey("tools_json")
+        val TOOLS_ONLY_EMPTY = booleanPreferencesKey("tools_only_empty")
+        val CALENDAR_START_SUNDAY = booleanPreferencesKey("calendar_start_sunday")
         val SEARCH_ACTIONS = stringPreferencesKey("search_actions")
         val EDGE_ENABLED = booleanPreferencesKey("edge_enabled")
         val EDGE_SIDE = stringPreferencesKey("edge_side")
@@ -121,6 +125,8 @@ class PreferencesRepository(private val context: Context) {
             emptyStateMode = runCatching {
                 EmptyStateMode.valueOf(prefs[Keys.EMPTY_STATE_MODE] ?: EmptyStateMode.RECENT.name)
             }.getOrDefault(EmptyStateMode.RECENT),
+            emptyStateRecentCount = normalizeEmptyCount(prefs[Keys.EMPTY_STATE_RECENT_COUNT] ?: 4),
+            emptyStateMostUsedCount = normalizeEmptyCount(prefs[Keys.EMPTY_STATE_MOST_USED_COUNT] ?: 4),
             recentPackages = decodeStringList(prefs[Keys.RECENT_PACKAGES].orEmpty()),
             launchCounts = decodeCountsMap(prefs[Keys.LAUNCH_COUNTS].orEmpty()),
             searchShortcuts = prefs[Keys.SEARCH_SHORTCUTS] ?: true,
@@ -131,6 +137,8 @@ class PreferencesRepository(private val context: Context) {
             maxContactResults = (prefs[Keys.MAX_CONTACT_RESULTS] ?: 2).coerceIn(2, 10),
             enterToOpen = prefs[Keys.ENTER_TO_OPEN] ?: true,
             tools = ToolPref.decodeList(prefs[Keys.TOOLS_JSON].orEmpty()),
+            toolsOnlyOnEmptyState = prefs[Keys.TOOLS_ONLY_EMPTY] ?: false,
+            calendarStartOnSunday = prefs[Keys.CALENDAR_START_SUNDAY] ?: true,
             searchActions = SearchAction.decodeList(prefs[Keys.SEARCH_ACTIONS].orEmpty()),
             edgeHandleEnabled = prefs[Keys.EDGE_ENABLED] ?: false,
             edgeSide = runCatching {
@@ -183,8 +191,22 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.DIRECT_TO_SEARCH] = enabled }
     }
 
+    private fun normalizeEmptyCount(count: Int): Int = when {
+        count >= 10 -> 12
+        count >= 6 -> 8
+        else -> 4
+    }
+
     suspend fun setEmptyStateMode(mode: EmptyStateMode) {
         context.dataStore.edit { it[Keys.EMPTY_STATE_MODE] = mode.name }
+    }
+
+    suspend fun setEmptyStateRecentCount(count: Int) {
+        context.dataStore.edit { it[Keys.EMPTY_STATE_RECENT_COUNT] = normalizeEmptyCount(count) }
+    }
+
+    suspend fun setEmptyStateMostUsedCount(count: Int) {
+        context.dataStore.edit { it[Keys.EMPTY_STATE_MOST_USED_COUNT] = normalizeEmptyCount(count) }
     }
 
     suspend fun recordAppLaunch(packageName: String) {
@@ -230,6 +252,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setTools(tools: List<ToolPref>) {
         context.dataStore.edit { it[Keys.TOOLS_JSON] = ToolPref.encodeList(tools) }
+    }
+
+    suspend fun setToolsOnlyOnEmptyState(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.TOOLS_ONLY_EMPTY] = enabled }
+    }
+
+    suspend fun setCalendarStartOnSunday(startOnSunday: Boolean) {
+        context.dataStore.edit { it[Keys.CALENDAR_START_SUNDAY] = startOnSunday }
     }
 
     suspend fun setSearchActions(actions: List<SearchAction>) {

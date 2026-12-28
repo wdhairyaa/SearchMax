@@ -45,6 +45,7 @@ class AssistantPopupActivity : ComponentActivity() {
         window.setFormat(PixelFormat.TRANSLUCENT)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        com.assistantlauncher.ui.popup.applyLandscapeImmersive(window)
         setShowWhenLocked(true)
         RefreshRateHelper.applyHighestRefreshRate(this)
 
@@ -75,7 +76,10 @@ class AssistantPopupActivity : ComponentActivity() {
                     prefs = livePrefs,
                     onLaunchResult = { item ->
                         if (item is SearchResultItem.AppItem) {
-                            lifecycleScope.launch { repo.recordAppLaunch(item.packageName) }
+                            com.assistantlauncher.ui.popup.recordAppLaunchInBackground(
+                                this@AssistantPopupActivity,
+                                item.packageName
+                            )
                         }
                         val ok = SearchEngine.launchResult(this@AssistantPopupActivity, item)
                         if (!ok) {

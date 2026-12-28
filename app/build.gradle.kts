@@ -12,8 +12,8 @@ android {
         applicationId = "com.searchmax"
         minSdk = 33
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 21
+        versionName = "2.1"
 
         vectorDrawables {
             useSupportLibrary = true

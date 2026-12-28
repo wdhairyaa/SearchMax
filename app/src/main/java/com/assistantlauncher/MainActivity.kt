@@ -3,6 +3,7 @@ package com.assistantlauncher
 import android.Manifest
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -29,6 +30,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -39,8 +43,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,6 +68,8 @@ import com.assistantlauncher.assistant.SystemStatusHelper
 import com.assistantlauncher.data.AppFont
 import com.assistantlauncher.data.AppPreferences
 import com.assistantlauncher.data.PreferencesRepository
+import com.assistantlauncher.data.UpdateChecker
+import com.assistantlauncher.data.UpdateInfo
 import com.assistantlauncher.service.EdgeHandleService
 import com.assistantlauncher.ui.screens.CustomisationPage
 import com.assistantlauncher.ui.screens.FloatingSidebarPage
@@ -145,6 +153,44 @@ private fun SearchMaxShell(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var currentRoute by rememberSaveable { mutableStateOf(V2Route.HOME) }
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+
+    LaunchedEffect(Unit) {
+        availableUpdate = UpdateChecker.checkForUpdate()
+    }
+
+    availableUpdate?.let { info ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("Update available", style = ExpressiveType.PopupHeader) },
+            text = {
+                Text(
+                    text = "SearchMax ${info.versionLabel} is available on GitHub (you have ${BuildConfig.VERSION_NAME}).",
+                    style = ExpressiveType.BodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableUpdate = null
+                        val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(openIntent) }
+                    },
+                    shape = CircleShape
+                ) {
+                    Text("Update", style = ExpressiveType.Cta)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) {
+                    Text("Not now", style = ExpressiveType.Cta)
+                }
+            }
+        )
+    }
 
     BackHandler(enabled = currentRoute != V2Route.HOME) {
         currentRoute = V2Route.HOME
@@ -406,6 +452,8 @@ private fun V2NavHost(
                 contentPadding = contentPadding,
                 onBack = onBack,
                 onEmptyStateModeChange = { mode -> scope.launch { repo.setEmptyStateMode(mode) } },
+                onEmptyStateRecentCountChange = { count -> scope.launch { repo.setEmptyStateRecentCount(count) } },
+                onEmptyStateMostUsedCountChange = { count -> scope.launch { repo.setEmptyStateMostUsedCount(count) } },
                 onEnterToOpenChange = { enabled -> scope.launch { repo.setEnterToOpen(enabled) } },
                 onLandscapeSideChange = { side -> scope.launch { repo.setLandscapeSide(side) } },
                 onBlurChange = { dp -> scope.launch { repo.setBlurRadius(dp) } },
@@ -425,7 +473,9 @@ private fun V2NavHost(
                 prefs = prefs,
                 contentPadding = contentPadding,
                 onBack = onBack,
-                onUpdateTools = { tools -> scope.launch { repo.setTools(tools) } }
+                onUpdateTools = { tools -> scope.launch { repo.setTools(tools) } },
+                onToolsOnlyOnEmptyStateChange = { enabled -> scope.launch { repo.setToolsOnlyOnEmptyState(enabled) } },
+                onCalendarStartOnSundayChange = { startOnSunday -> scope.launch { repo.setCalendarStartOnSunday(startOnSunday) } }
             )
 
             V2Route.CUSTOMISATION -> CustomisationPage(

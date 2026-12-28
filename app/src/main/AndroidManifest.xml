@@ -2,7 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 100% offline: ZERO INTERNET permission requested. -->
+    <!-- Used solely to check GitHub releases for app updates when opening Settings. Search itself remains 100% offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Direct install (GitHub / F-Droid / sideload): full app & static shortcut discovery. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -77,10 +79,12 @@
         <!-- Translucent floating SearchMax popup sheet -->
         <activity
             android:name=".AssistantPopupActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleInstance"
             android:noHistory="true"
+            android:screenOrientation="behind"
             android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@style/Theme.AssistantLauncher.Popup"

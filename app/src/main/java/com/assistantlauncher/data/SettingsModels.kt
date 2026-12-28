@@ -28,12 +28,10 @@ enum class AppFont(val label: String, val category: String) {
     ROBOTO("Roboto", "Android Sans"),
     GEIST("Geist", "Modern Tech Sans"),
     INTER("Inter", "UI Sans"),
-    MONTSERRAT("Montserrat", "Geometric Sans"),
-    PLUS_JAKARTA_SANS("Plus Jakarta Sans", "Warm Geometric"),
-    DM_SANS("DM Sans", "Clean Geometric"),
     NUNITO("Nunito", "Rounded Sans"),
     SPACE_GROTESK("Space Grotesk", "Display Sans"),
     JETBRAINS_MONO("JetBrains Mono", "Monospace"),
+    FRAUNCES("Fraunces", "Soft Variable Serif"),
     SOURCE_SERIF_4("Source Serif 4", "Text Serif"),
     CUSTOM("Custom font", "Imported TTF / OTF")
 }
@@ -215,6 +213,8 @@ data class AppPreferences(
     val directToSearchIcon: Boolean = false,
     // Empty state
     val emptyStateMode: EmptyStateMode = EmptyStateMode.RECENT,
+    val emptyStateRecentCount: Int = 4,
+    val emptyStateMostUsedCount: Int = 4,
     val recentPackages: List<String> = emptyList(),
     val launchCounts: Map<String, Int> = emptyMap(),
     // Search scope (Apps is always enabled)
@@ -226,8 +226,10 @@ data class AppPreferences(
     val maxAppResults: Int = 5,
     val maxContactResults: Int = 2,
     val enterToOpen: Boolean = true,
-    // Tools (reorderable + toggleable, shown in blank state and search)
+    // Tools (reorderable + toggleable, shown in blank state and optionally while searching)
     val tools: List<ToolPref> = ToolPref.DEFAULTS,
+    val toolsOnlyOnEmptyState: Boolean = false,
+    val calendarStartOnSunday: Boolean = true,
     // Quick search actions (reorderable + toggleable + custom)
     val searchActions: List<SearchAction> = SearchAction.DEFAULTS,
     // Floating edge handle

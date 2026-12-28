@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -18,12 +19,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import com.assistantlauncher.AssistantPopupActivity
 import com.assistantlauncher.MainActivity
 import com.assistantlauncher.R
 import com.assistantlauncher.assistant.SearchEngine
 import com.assistantlauncher.data.FastPrefs
 import com.assistantlauncher.data.LandscapeSide
+import com.assistantlauncher.ui.popup.SearchMaxOverlayHost
 import kotlin.math.abs
 
 /**
@@ -266,10 +267,27 @@ class EdgeHandleService : Service() {
     private fun targetAwakeAlpha(): Float =
         (FastPrefs.getEdgeOpacityPercent(this) / 100f).coerceIn(0.2f, 1f)
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Recompute Y offset immediately when switching between portrait and landscape
+        // so e.g. top 30% stays at top 30% instead of drifting into the bottom half.
+        handler.post {
+            if (containerView != null && layoutParams != null) {
+                applyConfigAndWake()
+            }
+        }
+    }
+
     private fun computeOffsetY(): Int {
-        val screenH = resources.displayMetrics.heightPixels
+        val density = resources.displayMetrics.density
+        val heightDp = FastPrefs.getEdgeHeightDp(this)
+        val touchHeightPx = ((heightDp + 24) * density).toInt()
+        val screenH = windowManager?.currentWindowMetrics?.bounds?.height()
+            ?.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
         val pct = FastPrefs.getEdgePositionPercent(this) / 100f
-        return (screenH * pct).toInt()
+        val maxY = (screenH - touchHeightPx).coerceAtLeast(0)
+        return (screenH * pct).toInt().coerceIn(0, maxY)
     }
 
     private fun wakeHandle() {
@@ -288,11 +306,7 @@ class EdgeHandleService : Service() {
     }
 
     private fun openSearchPopup() {
-        val intent = Intent(this, AssistantPopupActivity::class.java).apply {
-            action = AssistantPopupActivity.ACTION_SHOW_POPUP
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        }
-        startActivity(intent)
+        SearchMaxOverlayHost.show(this)
     }
 
     override fun onDestroy() {

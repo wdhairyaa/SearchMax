@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.assistantlauncher.data.LandscapeSide
 import com.assistantlauncher.ui.theme.ExpressiveType
 import com.assistantlauncher.ui.theme.googleSansFlex
 import java.math.BigDecimal
@@ -82,22 +84,46 @@ import java.util.Locale
 fun CalculatorToolView(
     hapticsEnabled: Boolean,
     onBack: () -> Unit,
-    onCopied: () -> Unit
+    onCopied: () -> Unit,
+    isLandscape: Boolean = false,
+    landscapeSide: LandscapeSide = LandscapeSide.LEFT
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
     var expression by remember { mutableStateOf("") }
     var evaluatedFinal by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(listOf<Pair<String, String>>()) }
 
     val livePreview = remember(expression) {
         if (expression.isBlank()) ""
         else MathEvaluator.evaluateOrNull(expression)?.let { formatNumber(it) } ?: ""
     }
 
-    val digitStyle = googleSansFlex(size = 20.sp, lineHeight = 24.sp, weight = 600, width = 102f, roundness = 90f, opticalSize = 20f)
-    val displayExprStyle = googleSansFlex(size = 34.sp, lineHeight = 38.sp, weight = 520, width = 94f, roundness = 100f, opticalSize = 36f)
-    val previewStyle = googleSansFlex(size = 18.sp, lineHeight = 22.sp, weight = 520, width = 100f, roundness = 80f, opticalSize = 18f)
+    val digitStyle = googleSansFlex(
+        size = if (isLandscape) 19.sp else 20.sp,
+        lineHeight = if (isLandscape) 22.sp else 24.sp,
+        weight = 600,
+        width = 102f,
+        roundness = 90f,
+        opticalSize = 20f
+    )
+    val displayExprStyle = googleSansFlex(
+        size = if (isLandscape) 32.sp else 34.sp,
+        lineHeight = if (isLandscape) 36.sp else 38.sp,
+        weight = 520,
+        width = 94f,
+        roundness = 100f,
+        opticalSize = 36f
+    )
+    val previewStyle = googleSansFlex(
+        size = if (isLandscape) 16.sp else 18.sp,
+        lineHeight = if (isLandscape) 20.sp else 22.sp,
+        weight = 520,
+        width = 100f,
+        roundness = 80f,
+        opticalSize = 18f
+    )
 
     fun tapKey(action: () -> Unit) {
         if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -127,15 +153,9 @@ fun CalculatorToolView(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 14.dp)
-    ) {
+    val headerBlock: @Composable (Modifier) -> Unit = { mod ->
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 14.dp, top = 14.dp, bottom = 6.dp),
+            modifier = mod.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -147,14 +167,14 @@ fun CalculatorToolView(
                     onClick = onBack,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(if (isLandscape) 36.dp else 38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -198,69 +218,115 @@ fun CalculatorToolView(
                 }
             }
         }
+    }
 
+    val displayBlock: @Composable (Modifier) -> Unit = { mod ->
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+            modifier = mod.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.End
+                    .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier)
+                    .padding(horizontal = 16.dp, vertical = if (isLandscape) 14.dp else 14.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = if (isLandscape) Arrangement.SpaceBetween else Arrangement.Bottom
             ) {
-                Text(
-                    text = expression.ifEmpty { "0" },
-                    style = displayExprStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    textAlign = TextAlign.End,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                androidx.compose.animation.AnimatedContent(
-                    targetState = if (expression.isNotBlank() && !evaluatedFinal && livePreview.isNotBlank()) "= $livePreview" else " ",
-                    transitionSpec = {
-                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(110)) togetherWith
-                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(80))
-                    },
-                    label = "calcPreview"
-                ) { text ->
+                if (isLandscape) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (history.isNotEmpty()) {
+                            history.takeLast(3).forEach { (histExpr, histResult) ->
+                                Text(
+                                    text = "$histExpr = $histResult",
+                                    style = ExpressiveType.Body,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            tapKey {
+                                                expression = histResult
+                                                evaluatedFinal = false
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "History",
+                                style = ExpressiveType.SectionLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.End
+                ) {
                     Text(
-                        text = text,
-                        style = previewStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        textAlign = TextAlign.End
+                        text = expression.ifEmpty { "0" },
+                        style = displayExprStyle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (isLandscape) 3 else 2,
+                        textAlign = TextAlign.End,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = if (expression.isNotBlank() && !evaluatedFinal && livePreview.isNotBlank()) "= $livePreview" else " ",
+                        transitionSpec = {
+                            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(110)) togetherWith
+                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(80))
+                        },
+                        label = "calcPreview"
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = previewStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(6.dp))
+    val rows = listOf(
+        listOf("AC", "( )", "%", "÷"),
+        listOf("7", "8", "9", "×"),
+        listOf("4", "5", "6", "−"),
+        listOf("1", "2", "3", "+"),
+        listOf("0", ".", "DEL", "=")
+    )
 
-        val rows = listOf(
-            listOf("AC", "( )", "%", "÷"),
-            listOf("7", "8", "9", "×"),
-            listOf("4", "5", "6", "−"),
-            listOf("1", "2", "3", "+"),
-            listOf("0", ".", "DEL", "=")
-        )
-
+    val keypadBlock: @Composable (Modifier) -> Unit = { mod ->
+        val keyGap = if (isLandscape) 6.dp else 6.dp
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = mod.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(keyGap)
         ) {
             rows.forEach { rowKeys ->
+                val rowMod = if (isLandscape) {
+                    Modifier.fillMaxWidth().weight(1f)
+                } else {
+                    Modifier.fillMaxWidth()
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = rowMod,
+                    horizontalArrangement = Arrangement.spacedBy(keyGap)
                 ) {
                     rowKeys.forEach { key ->
                         val bg = when (key) {
@@ -274,6 +340,11 @@ fun CalculatorToolView(
                             "=" -> MaterialTheme.colorScheme.onPrimary
                             "( )", "%", "÷", "×", "−", "+" -> MaterialTheme.colorScheme.onSecondaryContainer
                             else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        val btnMod = if (isLandscape) {
+                            Modifier.weight(1f).fillMaxHeight()
+                        } else {
+                            Modifier.weight(1f).height(50.dp)
                         }
                         Surface(
                             onClick = {
@@ -293,7 +364,11 @@ fun CalculatorToolView(
                                         "=" -> {
                                             val result = MathEvaluator.evaluateOrNull(expression)
                                             if (result != null) {
-                                                expression = formatNumber(result)
+                                                val formatted = formatNumber(result)
+                                                if (expression.isNotBlank() && expression != formatted) {
+                                                    history = (history + (expression to formatted)).takeLast(4)
+                                                }
+                                                expression = formatted
                                                 evaluatedFinal = true
                                             }
                                         }
@@ -301,11 +376,9 @@ fun CalculatorToolView(
                                     }
                                 }
                             },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(if (isLandscape) 20.dp else 22.dp),
                             color = bg,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
+                            modifier = btnMod
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 if (key == "DEL") {
@@ -313,7 +386,7 @@ fun CalculatorToolView(
                                         imageVector = Icons.AutoMirrored.Rounded.Backspace,
                                         contentDescription = "Backspace",
                                         tint = fg,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(if (isLandscape) 19.dp else 20.dp)
                                     )
                                 } else {
                                     Text(text = key, style = digitStyle, color = fg)
@@ -323,6 +396,45 @@ fun CalculatorToolView(
                     }
                 }
             }
+        }
+    }
+
+    if (isLandscape) {
+        val controlsPane: @Composable (Modifier) -> Unit = { mod ->
+            Column(
+                modifier = mod.fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                headerBlock(Modifier)
+                displayBlock(Modifier.weight(1f))
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (landscapeSide == LandscapeSide.LEFT) {
+                keypadBlock(Modifier.weight(1.22f).fillMaxHeight())
+                controlsPane(Modifier.weight(0.95f))
+            } else {
+                controlsPane(Modifier.weight(0.95f))
+                keypadBlock(Modifier.weight(1.22f).fillMaxHeight())
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 14.dp)
+        ) {
+            headerBlock(Modifier.padding(start = 12.dp, end = 14.dp, top = 14.dp, bottom = 6.dp))
+            displayBlock(Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            keypadBlock(Modifier.padding(horizontal = 14.dp))
         }
     }
 }
@@ -426,12 +538,15 @@ private object MathEvaluator {
 fun CalendarToolView(
     hapticsEnabled: Boolean,
     onBack: () -> Unit,
-    onOpenSystemCalendar: (Long) -> Unit
+    onOpenSystemCalendar: (Long) -> Unit,
+    isLandscape: Boolean = false,
+    landscapeSide: LandscapeSide = LandscapeSide.LEFT,
+    startWeekOnSunday: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
     val today = remember { LocalDate.now() }
     val locale = remember { Locale.getDefault() }
-    val firstDayOfWeek = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
+    val firstDayOfWeek = if (startWeekOnSunday) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
 
     var displayedMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedDate by remember { mutableStateOf(today) }
@@ -455,9 +570,9 @@ fun CalendarToolView(
     }
     val years = remember { (1950..2100).toList() }
 
-    val dayNumStyle = googleSansFlex(size = 14.sp, lineHeight = 18.sp, weight = 540, width = 100f, roundness = 80f, opticalSize = 14f)
-    val dayNumBoldStyle = googleSansFlex(size = 14.sp, lineHeight = 18.sp, weight = 700, width = 102f, roundness = 100f, opticalSize = 14f)
-    val monthHeaderStyle = googleSansFlex(size = 16.sp, lineHeight = 20.sp, weight = 620, width = 100f, roundness = 80f, opticalSize = 16f)
+    val dayNumStyle = googleSansFlex(size = if (isLandscape) 13.sp else 14.sp, lineHeight = 16.sp, weight = 540, width = 100f, roundness = 80f, opticalSize = 14f)
+    val dayNumBoldStyle = googleSansFlex(size = if (isLandscape) 13.sp else 14.sp, lineHeight = 16.sp, weight = 700, width = 102f, roundness = 100f, opticalSize = 14f)
+    val monthHeaderStyle = googleSansFlex(size = if (isLandscape) 14.sp else 16.sp, lineHeight = 18.sp, weight = 620, width = 100f, roundness = 80f, opticalSize = 16f)
 
     fun tapHaptic() {
         if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -482,16 +597,9 @@ fun CalendarToolView(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 14.dp)
-    ) {
-        // Header row: Back + title + Today button
+    val headerBlock: @Composable (Modifier) -> Unit = { mod ->
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 14.dp, top = 14.dp, bottom = 6.dp),
+            modifier = mod.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -503,14 +611,14 @@ fun CalendarToolView(
                     onClick = onBack,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -547,19 +655,18 @@ fun CalendarToolView(
                 )
             }
         }
+    }
 
-        // Month switcher strip (back/forward arrows stay, center Month Year pill opens scrollable picker)
+    val monthSwitcherBlock: @Composable (Modifier) -> Unit = { mod ->
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp)
+            modifier = mod.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = if (isLandscape) 8.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -571,14 +678,14 @@ fun CalendarToolView(
                     },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(if (isLandscape) 36.dp else 34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.ChevronLeft,
                             contentDescription = "Previous month",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(if (isLandscape) 20.dp else 18.dp)
                         )
                     }
                 }
@@ -596,7 +703,12 @@ fun CalendarToolView(
                     }
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(
+                            start = if (isLandscape) 16.dp else 12.dp,
+                            end = if (isLandscape) 10.dp else 6.dp,
+                            top = if (isLandscape) 8.dp else 5.dp,
+                            bottom = if (isLandscape) 8.dp else 5.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -617,7 +729,8 @@ fun CalendarToolView(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
                             )
                         }
                         Icon(
@@ -629,7 +742,7 @@ fun CalendarToolView(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(if (isLandscape) 19.dp else 17.dp)
                                 .rotate(chevronRotation)
                         )
                     }
@@ -643,27 +756,34 @@ fun CalendarToolView(
                     },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(if (isLandscape) 36.dp else 34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = "Next month",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(if (isLandscape) 20.dp else 18.dp)
                         )
                     }
                 }
             }
         }
+    }
 
-        // Toggle smoothly between scrollable Month/Year picker and 6-row Month grid
+    val pickerOrGridBlock: @Composable (Modifier) -> Unit = { mod ->
+        val pickerHeight = if (isLandscape) 170.dp else 220.dp
+        val cellHeight = if (isLandscape) 32.dp else 38.dp
+        val circleSize = if (isLandscape) 29.dp else 34.dp
+        val rowGap = if (isLandscape) 2.dp else 4.dp
+
         AnimatedContent(
             targetState = showMonthYearPicker,
             transitionSpec = {
                 fadeIn(tween(180)) togetherWith fadeOut(tween(130))
             },
-            label = "calPickerSwitch"
+            label = "calPickerSwitch",
+            modifier = mod.fillMaxWidth()
         ) { pickerOpen ->
             if (pickerOpen) {
                 var pendingMonth by remember(displayedMonth) { mutableIntStateOf(displayedMonth.monthValue) }
@@ -679,24 +799,21 @@ fun CalendarToolView(
                 }
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp),
+                            .height(pickerHeight),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Scrollable Months column
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .weight(1.35f)
-                                .height(220.dp)
+                                .height(pickerHeight)
                         ) {
                             LazyColumn(
                                 state = monthListState,
@@ -721,20 +838,19 @@ fun CalendarToolView(
                                             style = if (selected) dayNumBoldStyle else dayNumStyle,
                                             color = if (selected) MaterialTheme.colorScheme.onPrimary
                                             else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Scrollable Years column
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(220.dp)
+                                .height(pickerHeight)
                         ) {
                             LazyColumn(
                                 state = yearListState,
@@ -759,7 +875,7 @@ fun CalendarToolView(
                                             color = if (selected) MaterialTheme.colorScheme.onPrimary
                                             else MaterialTheme.colorScheme.onSurface,
                                             textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                                         )
                                     }
                                 }
@@ -781,7 +897,7 @@ fun CalendarToolView(
                             modifier = Modifier.weight(1f)
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 9.dp),
+                                modifier = Modifier.padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -802,7 +918,7 @@ fun CalendarToolView(
                             modifier = Modifier.weight(1f)
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 9.dp),
+                                modifier = Modifier.padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -815,12 +931,15 @@ fun CalendarToolView(
                     }
                 }
             } else {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Weekday headers
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .padding(vertical = if (isLandscape) 4.dp else 6.dp)
                     ) {
                         weekdayHeaders.forEach { label ->
                             Text(
@@ -833,7 +952,7 @@ fun CalendarToolView(
                         }
                     }
 
-                    // Fixed 6-row Month grid (zero height jump between 5-week and 6-week months)
+                    // Dynamic 4, 5, or 6 week rows (never shows an extra row belonging entirely to the next month)
                     AnimatedContent(
                         targetState = displayedMonth,
                         transitionSpec = {
@@ -841,23 +960,30 @@ fun CalendarToolView(
                             (slideInHorizontally(tween(200)) { w -> if (forward) w / 6 else -w / 6 } + fadeIn(tween(160))) togetherWith
                                 (slideOutHorizontally(tween(140)) { w -> if (forward) -w / 6 else w / 6 } + fadeOut(tween(110)))
                         },
-                        label = "calMonthGrid"
+                        label = "calMonthGrid",
+                        modifier = if (isLandscape) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()
                     ) { ym ->
-                        val gridStart = remember(ym, firstDayOfWeek) {
-                            val first = ym.atDay(1)
-                            val shift = (first.dayOfWeek.value - firstDayOfWeek.value + 7) % 7
-                            first.minusDays(shift.toLong())
+                        val leadingDays = remember(ym, firstDayOfWeek) {
+                            (ym.atDay(1).dayOfWeek.value - firstDayOfWeek.value + 7) % 7
+                        }
+                        val gridStart = remember(ym, leadingDays) {
+                            ym.atDay(1).minusDays(leadingDays.toLong())
+                        }
+                        val weekCount = remember(ym, leadingDays) {
+                            ((leadingDays + ym.lengthOfMonth()) + 6) / 7
                         }
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier),
+                            verticalArrangement = Arrangement.spacedBy(rowGap)
                         ) {
-                            for (week in 0 until 6) {
+                            for (week in 0 until weekCount) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (isLandscape) Modifier.weight(1f) else Modifier),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     for (col in 0 until 7) {
@@ -882,7 +1008,7 @@ fun CalendarToolView(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(38.dp)
+                                                .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier.height(cellHeight))
                                                 .clip(CircleShape)
                                                 .clickable {
                                                     tapHaptic()
@@ -897,7 +1023,7 @@ fun CalendarToolView(
                                                 border = if (isSelected && !isToday) {
                                                     BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                                                 } else null,
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(if (isLandscape) 34.dp else circleSize)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Text(
@@ -917,69 +1043,163 @@ fun CalendarToolView(
                 }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Compact selected date footer + Open Calendar app button
+    val footerBlock: @Composable (Modifier) -> Unit = { mod ->
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(if (isLandscape) 24.dp else 20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp)
+            modifier = mod.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = selectedDate.format(selectedDateFormatter),
-                        style = ExpressiveType.CardTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = relativeLabel,
-                        style = ExpressiveType.ModeChip,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Surface(
-                    onClick = {
-                        tapHaptic()
-                        val millis = selectedDate
-                            .atStartOfDay(ZoneId.systemDefault())
-                            .toInstant()
-                            .toEpochMilli()
-                        onOpenSystemCalendar(millis)
-                    },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer
+            if (isLandscape) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Open",
+                            text = relativeLabel.uppercase(),
+                            style = ExpressiveType.SectionLabel,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = selectedDate.format(selectedDateFormatter),
+                            style = ExpressiveType.PopupHeader,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            tapHaptic()
+                            val millis = selectedDate
+                                .atStartOfDay(ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+                            onOpenSystemCalendar(millis)
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Open Calendar",
+                                style = ExpressiveType.ModeChip,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Open Calendar app",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedDate.format(selectedDateFormatter),
+                            style = ExpressiveType.CardTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = relativeLabel,
                             style = ExpressiveType.ModeChip,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = "Open Calendar app",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
+                    }
+                    Surface(
+                        onClick = {
+                            tapHaptic()
+                            val millis = selectedDate
+                                .atStartOfDay(ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+                            onOpenSystemCalendar(millis)
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "Open",
+                                style = ExpressiveType.ModeChip,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Open Calendar app",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    if (isLandscape) {
+        val controlsPane: @Composable (Modifier) -> Unit = { mod ->
+            Column(
+                modifier = mod.fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                headerBlock(Modifier)
+                monthSwitcherBlock(Modifier)
+                footerBlock(Modifier.weight(1f))
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (landscapeSide == LandscapeSide.LEFT) {
+                pickerOrGridBlock(Modifier.weight(1.18f).fillMaxHeight())
+                controlsPane(Modifier.weight(1f))
+            } else {
+                controlsPane(Modifier.weight(1f))
+                pickerOrGridBlock(Modifier.weight(1.18f).fillMaxHeight())
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 14.dp)
+        ) {
+            headerBlock(Modifier.padding(start = 12.dp, end = 14.dp, top = 14.dp, bottom = 6.dp))
+            monthSwitcherBlock(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+            pickerOrGridBlock(Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            footerBlock(Modifier.padding(horizontal = 14.dp))
         }
     }
 }
