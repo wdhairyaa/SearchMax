@@ -1,10 +1,10 @@
 # SearchMax
 
-A fast, offline, zero-bloat Android search popup styled with Material 3 Expressive design and variable typography.
+A fast, zero-bloat Android search popup styled with Material 3 Expressive design and variable typography. Local search runs entirely on-device; internet access is used only to check GitHub for app updates.
 
 [![Version](https://img.shields.io/badge/version-2.1-3B82FF?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
 [![Android](https://img.shields.io/badge/Android-13%2B-34A853?style=flat-square)](https://github.com/wdhairyaa/SearchMax/releases/latest)
-[![Search](https://img.shields.io/badge/Offline_Search-100%25-1E66F5?style=flat-square)](#privacy)
+[![Internet](https://img.shields.io/badge/Internet-Update_Check_Only-1E66F5?style=flat-square)](#privacy)
 
 ---
 
@@ -107,7 +107,7 @@ A fast, offline, zero-bloat Android search popup styled with Material 3 Expressi
 - **Dismiss Keyboard button:** Animated `KeyboardHide` button beside the Settings icon in both portrait and landscape while the keyboard is open.
 - **Delayed recent apps update:** Recent apps update in the background after launching so tapped apps never jump before closing.
 - **Font picker & Fraunces:** Distinct unselected cards with scroll hint and bottom fade; removed Montserrat, DM Sans, and Plus Jakarta Sans and added **Fraunces** (soft variable serif), reducing APK size to **6.5 MB**.
-- **GitHub update checker:** Checks latest releases when opening Settings and prompts with **Update** and **Not now** when a newer version is available.
+- **GitHub update checker:** Checks latest releases when opening Settings and prompts with **Update** and **Not now** only once a newer version with an uploaded `.apk` asset is available.
 
 ### What's New in v2.0: Massive UX Overhaul
 - **2-tab, 8 sub-page navigation:** Cleanly split into **Search** (`Search Scope`, `Search Popup Behaviour`, `Quick Search`, `Tools`, `Customisation`) and **Triggers** (`Set as Assistant`, `Floating Sidebar`, `Other Triggers`) with smooth slide and fade transitions.
@@ -151,10 +151,10 @@ Also includes:
 
 ## Privacy
 
-Search itself is **100% offline** with zero telemetry, zero ads, and zero cloud sync. Web and Play Store quick search actions simply hand your query off to the corresponding app or browser on your device.
+SearchMax is no longer 100% offline: it requests the `INTERNET` permission **solely** to check GitHub for app updates when opening Settings. Search, contacts, shortcuts, Calculator, and Calendar all run locally with zero telemetry, zero ads, and zero cloud sync. Web and Play Store quick search actions simply hand your query off to the corresponding app or browser on your device.
 
 Permissions used:
-- `INTERNET`: Used **solely** to check `api.github.com/repos/wdhairyaa/SearchMax/releases/latest` when opening SearchMax Settings so testers are notified of new versions. Fails silently when offline.
+- `INTERNET`: Used **only** to check `api.github.com/repos/wdhairyaa/SearchMax/releases/latest` when opening SearchMax Settings and notify testers once a newer release with an uploaded `.apk` file is available. Fails silently when offline.
 - `READ_CONTACTS` (optional, runtime): Only requested if you enable Contacts search. Contacts stay strictly in local memory.
 - `PACKAGE_USAGE_STATS` (optional): Only used if you choose Most Used apps and want system-wide rankings instead of SearchMax launch counts.
 - `SYSTEM_ALERT_WINDOW` and `FOREGROUND_SERVICE_SPECIAL_USE` (optional): Only used when the Floating Sidebar is turned on.
