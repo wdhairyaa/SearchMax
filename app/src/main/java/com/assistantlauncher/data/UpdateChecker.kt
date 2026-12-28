@@ -39,6 +39,13 @@ object UpdateChecker {
                 val htmlUrl = json.optString("html_url").trim().ifEmpty { FALLBACK_RELEASES_URL }
                 if (tag.isEmpty()) return@runCatching null
 
+                val assets = json.optJSONArray("assets")
+                val hasApkAsset = assets != null && (0 until assets.length()).any { idx ->
+                    val name = assets.optJSONObject(idx)?.optString("name").orEmpty()
+                    name.endsWith(".apk", ignoreCase = true)
+                }
+                if (!hasApkAsset) return@runCatching null
+
                 if (isNewerVersion(remote = tag, current = BuildConfig.VERSION_NAME)) {
                     UpdateInfo(versionLabel = tag, releaseUrl = htmlUrl)
                 } else {
